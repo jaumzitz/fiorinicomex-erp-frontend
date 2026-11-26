@@ -7,7 +7,7 @@ import { OfflineBanner } from '@/components/layout/OfflineBanner'
 
 export function AppLayout() {
   return (
-    <div className="flex h-svh w-full flex-col overflow-hidden">
+    <div className="flex h-dvh w-full flex-col overflow-hidden">
       <OfflineBanner />
       <div className="flex min-h-0 w-full flex-1 overflow-hidden">
         <Sidebar />
