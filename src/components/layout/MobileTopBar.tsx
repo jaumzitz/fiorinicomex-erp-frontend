@@ -11,11 +11,13 @@ export function MobileTopBar() {
   const [aberto, setAberto] = useState(false)
 
   return (
-    <header className="bg-sidebar border-sidebar-border sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b px-3 lg:hidden">
-      <Button size="icon" variant="ghost" onClick={() => setAberto(true)}>
-        <Menu className="size-5" />
-      </Button>
-      <span className="text-sm font-semibold">{empresa.nome}</span>
+    <header className="bg-sidebar border-sidebar-border sticky top-0 z-40 shrink-0 border-b pt-[env(safe-area-inset-top)] lg:hidden">
+      <div className="flex h-14 items-center gap-2 px-3">
+        <Button size="icon" variant="ghost" onClick={() => setAberto(true)}>
+          <Menu className="size-5" />
+        </Button>
+        <span className="text-sm font-semibold">{empresa.nome}</span>
+      </div>
 
       <Sheet open={aberto} onOpenChange={setAberto}>
         <SheetContent
