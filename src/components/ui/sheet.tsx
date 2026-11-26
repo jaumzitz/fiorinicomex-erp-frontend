@@ -48,6 +48,7 @@ function SheetContent({
   side = 'right',
   showCloseButton = true,
   closeButtonPosition = 'right',
+  style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
@@ -55,6 +56,13 @@ function SheetContent({
   showCloseButton?: boolean
   closeButtonPosition?: 'left' | 'right'
 }) {
+  // Drawers de altura cheia (left/right) ficam atrás da status bar/notch no
+  // iOS com viewport-fit=cover (ver index.html) sem isso — em inline style,
+  // não em className, porque alguns consumidores passam p-0/gap-0 e o
+  // tailwind-merge descartaria uma classe pt-* conflitante.
+  const paddingTopSeguro =
+    side === 'left' || side === 'right' ? 'env(safe-area-inset-top)' : undefined
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -72,13 +80,17 @@ function SheetContent({
             'data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t',
           className,
         )}
+        style={{ paddingTop: paddingTopSeguro, ...style }}
         {...props}
       >
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close
             className={cn(
-              'ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-2.5 flex size-9 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none',
+              'ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute flex size-9 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none',
+              side === 'left' || side === 'right'
+                ? 'top-[calc(env(safe-area-inset-top)+0.625rem)]'
+                : 'top-2.5',
               closeButtonPosition === 'left' ? 'left-2.5' : 'right-2.5',
             )}
           >
