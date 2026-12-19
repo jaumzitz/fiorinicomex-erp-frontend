@@ -182,6 +182,7 @@ export const usuarios: Usuario[] = [
     nome: 'Fiorini',
     email: 'fiorini@fiorinicomex.com.br',
     cargo: 'Administradora',
+    papel: 'admin',
     criadoEm: '2026-01-10',
     ativo: true,
   },

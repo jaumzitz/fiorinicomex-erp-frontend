@@ -15,6 +15,7 @@ banco ou uma API sem precisar ler TypeScript.
 | `NumerarioStatus` | `nao_liberado`, `liberado`, `pago`, `cancelado` | `Numerario.status` |
 | `CanalParametrizacao` | `verde`, `amarelo`, `vermelho` | `ProcessoImportacao.canalParametrizacao` (nullable — só conhecido após o registro da DI) |
 | `UnidadeMedida` | `unidade`, `kg`, `caixa`, `tonelada`, `litro`, `m3` | `Produto.unidadeMedida` (default `unidade`) |
+| `PapelUsuario` | `admin`, `desenvolvedor` | `Usuario.papel` (default `admin`) |
 
 ## `Empresa`
 
@@ -79,6 +80,31 @@ Formatação e normalização ficam em `src/lib/numero-pi.ts`:
   configurada**. Qualquer tela nova que aceite busca por número de PI deve
   usar essa função, não comparar `numero` cru.
 
+## `ConfiguracaoSeguranca`
+
+**Linha única** de parâmetros do link/OTP do portal (tela futura
+`/admin/seguranca`; política de sistema, nunca `localStorage`). Decisões em
+[06-seguranca.md](06-seguranca.md), seção 2.5. Limites e padrões ficam em
+`LIMITES_CONFIGURACAO_SEGURANCA` (inclusivos, fixos no código, usados pela UI
+e pela validação no servidor); `CONFIGURACAO_SEGURANCA_PADRAO` deriva deles.
+Espelham os CHECKs de `configuracao_seguranca`.
+
+| Campo | Unidade | Padrão | Limites |
+|---|---|---|---|
+| `otpValidadeMin` | min | 5 | 1 a 30 |
+| `sessaoLinkDuracaoMin` | min (absoluta, não renova) | 240 (4 h) | 15 a 720 |
+| `otpTentativas` | tentativas por código | 5 | 3 a 10 |
+| `otpIntervaloEnvioSeg` | s | 60 | 30 a 600 |
+| `otpEnviosPorHora` | envios/h, por PI e por contato | 5 | 1 a 20 |
+| `linkValidadeDiasPosEncerramento` | dias | 30 | 1 a 365 |
+| `atualizadoEm?`, `atualizadoPor?` | metadados (`atualizado_em`, `atualizado_por`) | — | preenchidos pelo servidor |
+
+Rótulos e unidades: `CAMPO_CONFIGURACAO_SEGURANCA_LABELS` e
+`CAMPO_CONFIGURACAO_SEGURANCA_UNIDADES`; lista de campos em
+`CAMPOS_CONFIGURACAO_SEGURANCA`. `link_otp`, `link_acessos` e `auditoria` são
+só infraestrutura (ver [04-schema-banco.md](04-schema-banco.md)), sem tipo em
+`domain.ts`.
+
 ## `Usuario`
 
 | Campo | Tipo | Observação |
@@ -89,6 +115,7 @@ Formatação e normalização ficam em `src/lib/numero-pi.ts`:
 | `cargo` | string \| undefined | opcional |
 | `criadoEm` | string (data) | |
 | `ativo` | boolean | soft delete — mesmo padrão de `Empresa`/`ContatoEmpresa`; "inativar" revoga o acesso sem apagar o registro |
+| `papel` | `PapelUsuario` (`'admin'` \| `'desenvolvedor'`) \| undefined | opcional no front; ausente = `admin`. Espelha `usuarios.papel` (default `admin`) e os grupos do Cognito. Rótulos em `PAPEL_USUARIO_LABELS`. No banco há também `usuarios.cognito_sub` (único, nullable), que é infraestrutura de auth e não existe em `Usuario` |
 
 Tela própria em `/admin/usuarios` (`UsuariosContext` / `useUsuarios()`), com
 listagem (tabela no desktop, cards no mobile), criação, edição e
@@ -221,7 +248,8 @@ ICMS*.
 | Campo | Tipo | Observação |
 |---|---|---|
 | `id` | string (uuid) | |
-| `autor` | string | hoje sempre `"Fiorini"` (não há multi-usuário ainda) |
+| `autor` | string | hoje sempre `"Fiorini"` (não há multi-usuário ainda); texto de exibição/legado, continua obrigatório |
+| `usuarioId` | string (uuid → Usuario) \| undefined | autor como usuário do sistema (`comentarios.usuario_id`, FK nullable); ausente em legado |
 | `texto` | string | |
 | `criadoEm` | string (data) | |
 | `visivelNoPortal` | boolean | **default `false`** — usuário decide explicitamente exibir no portal; a UI rotula os dois estados como "Visível no portal" / "Visível só para mim" |
@@ -233,8 +261,10 @@ ICMS*.
 | Campo | Tipo | Observação |
 |---|---|---|
 | `id` | string (uuid) | |
-| `nomeArquivo` | string | editável depois do upload (ícone de lápis na linha) |
-| `tamanhoBytes` | number | |
+| `nomeArquivo` | string | nome de exibição, editável depois do upload (ícone de lápis na linha); no banco, sanitizado |
+| `nomeOriginal` | string \| undefined | nome exatamente como enviado (`anexos.nome_original`); só leitura, nunca exposto ao portal |
+| `tipoMime` | string \| undefined | tipo MIME validado no upload (`anexos.tipo_mime`) |
+| `tamanhoBytes` | number | `>= 0` (CHECK no banco) |
 | `enviadoEm` | string (data) | exibido na linha do anexo |
 | `visivelNoPortal` | boolean | **default `false`**, igual comentário, mesmos rótulos |
 | `url` | string \| undefined | hoje é um `URL.createObjectURL()` local (não sobrevive a reload); no back-end vira uma URL assinada (presigned) do S3. Quando presente, o nome do arquivo vira link de abrir e aparece o botão de download; a miniatura quadrada da linha mostra a imagem quando a extensão é de imagem |

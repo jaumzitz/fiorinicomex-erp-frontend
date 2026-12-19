@@ -70,6 +70,7 @@ src/
 | `/admin/tributos` | AdminTributos | AppLayout | Catálogo de tributos/despesas do numerário |
 | `/admin/usuarios` | AdminUsuarios | AppLayout | CRUD de usuários (não é gestão de sessão/login) |
 | `/admin/preferencias` | AdminPreferencias | AppLayout | Tabela de parâmetros de sistema (hoje: separador do número do PI) |
+| `/admin/seguranca` | AdminSeguranca | AppLayout | Parâmetros do OTP/sessão do link, com limites min/max (`ConfiguracaoSegurancaContext`, mock; validação real no servidor) |
 | `/login` | Login | nenhum | Tela de acesso (split screen: imagem + formulário). **Casca de UI** — `onSubmit` só faz `preventDefault()`, não há auth nem rota protegida |
 
 `AppLayout` é uma casca fixa: o container raiz tem `h-svh overflow-hidden`, a
@@ -119,25 +120,13 @@ deve virar uma chamada à API (camada ainda a definir — ver
 [04-schema-banco.md](04-schema-banco.md)), mantendo a mesma assinatura onde
 fizer sentido para minimizar mudança nos componentes de UI.
 
-### Gap conhecido: duas fontes de verdade para `Empresa` (parcialmente resolvido 2026-08-15)
+### Gap das duas fontes de verdade para `Empresa` (resolvido 2026-12-19)
 
-`EmpresasCadastradasContext` mantém seu próprio array de `Empresa[]`, e
-`src/lib/domain-queries.ts` (`getEmpresa`, `getCliente`) ainda importa
-`empresas` diretamente de `src/data/mock-data.ts` (o array estático
-original), não do Context — usado em `colunas.ts`, `ProcessosCards.tsx`,
-`Welcome.tsx`, `BI.tsx`, `NumerarioPreview.tsx` (só para o cliente do
-config). **`ProcessoDrawer.tsx` foi corrigido para usar
-`useEmpresasCadastradas()`** (estado vivo) em vez do import estático — é o
-ponto onde isso mais importava, porque é onde o seletor de Exportador cria
-empresas novas automaticamente (ver `03-modelo-dominio.md`) e precisa
-enxergar essa criação imediatamente na mesma sessão. `NumerarioPreview.tsx`
-também foi corrigido para resolver `exportadorId` via o Context, já que é
-aberto a partir do mesmo drawer. Os demais consumidores de
-`domain-queries.ts` (`colunas.ts`, `ProcessosCards.tsx`, `Welcome.tsx`,
-`BI.tsx`) continuam lendo o array estático — uma empresa criada na sessão
-pode não aparecer ali até recarregar a página. Isso desaparece por completo
-ao migrar para uma única tabela `empresas` no banco, consultada da mesma
-forma em toda a app.
+`EmpresasCadastradasContext` é a única fonte de `Empresa`. O hook
+`useBuscarEmpresa()` resolve empresa/cliente por id no estado vivo, e as
+funções puras (`colunas.ts`, `countByCliente` em `domain-queries.ts`)
+recebem o `buscarEmpresa` por parâmetro. `domain-queries.ts` não importa mais
+`mock-data.ts`.
 
 ## Padrões de UI que valem a pena conhecer
 
@@ -306,7 +295,7 @@ do app, não sobre sincronizar dados).
    [05-implantacao-aws.md](05-implantacao-aws.md), nada provisionado ainda.
 2. Trocar os quatro Context providers de `useState` para buscar/gravar via
    essa API, mantendo os nomes de campo em português já usados no front.
-3. Resolver o gap de "duas fontes de verdade para Empresa" citado acima —
+3. (Feito em 2026-12-19) Gap de "duas fontes de verdade para Empresa" —
    deve resolver-se sozinho ao consultar a mesma tabela `empresas` em toda a
    aplicação.
 4. Implementar upload real de anexos (S3) — hoje é só uma

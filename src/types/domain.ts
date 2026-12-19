@@ -108,6 +108,19 @@ export interface Empresa {
   ativo: boolean
 }
 
+/**
+ * Papéis internos (grupos do Cognito `admin` e `desenvolvedor`, claim
+ * `cognito:groups`). Ver docs/06-seguranca.md, seção 1.1.
+ */
+export const PAPEIS_USUARIO = ['admin', 'desenvolvedor'] as const
+
+export type PapelUsuario = (typeof PAPEIS_USUARIO)[number]
+
+export const PAPEL_USUARIO_LABELS: Record<PapelUsuario, string> = {
+  admin: 'Administrador',
+  desenvolvedor: 'Desenvolvedor',
+}
+
 export interface Usuario {
   id: string
   nome: string
@@ -116,11 +129,16 @@ export interface Usuario {
   criadoEm: string
   /** Soft delete — usuário inativo perde o acesso mas nunca é removido. */
   ativo: boolean
+  /** Papel interno. Ausente = `admin` (padrão do banco; Fase 1 não distingue papéis). */
+  papel?: PapelUsuario
 }
 
 export interface Comentario {
   id: string
+  /** Texto de exibição (legado/Fase 1). Com auth real, `usuarioId` é a referência. */
   autor: string
+  /** Autor como usuário do sistema (FK). Ausente em comentários legados. */
+  usuarioId?: string
   texto: string
   criadoEm: string
   visivelNoPortal: boolean
@@ -131,7 +149,13 @@ export interface Comentario {
 
 export interface Anexo {
   id: string
+  /** Nome de exibição, editável depois do upload (no banco: sanitizado). */
   nomeArquivo: string
+  /** Nome exatamente como enviado pelo usuário (só leitura, auditoria). */
+  nomeOriginal?: string
+  /** Tipo MIME declarado/validado no upload (ex.: `application/pdf`). */
+  tipoMime?: string
+  /** Tamanho em bytes, `>= 0`. */
   tamanhoBytes: number
   enviadoEm: string
   visivelNoPortal: boolean
@@ -200,6 +224,87 @@ export const SEPARADOR_NUMERO_PI_LABELS: Record<SeparadorNumeroPi, string> = {
 export interface PreferenciasSistema {
   /** Formato de exibição do número do PI (PI-123 vs PI123). A busca sempre entende os dois formatos independente desta escolha. */
   separadorNumeroPi: SeparadorNumeroPi
+}
+
+/**
+ * Parâmetros de segurança do link/OTP (linha única, tela `/admin/seguranca`).
+ * Política de sistema, não preferência de interface: nunca vai para
+ * localStorage. Ver docs/06-seguranca.md, seção 2.5.
+ */
+export interface ConfiguracaoSeguranca {
+  /** Validade do código OTP, em minutos. */
+  otpValidadeMin: number
+  /** Duração absoluta da sessão aberta pelo link, em minutos (não renova). */
+  sessaoLinkDuracaoMin: number
+  /** Tentativas por código antes de invalidá-lo. */
+  otpTentativas: number
+  /** Intervalo mínimo entre envios de OTP, em segundos. */
+  otpIntervaloEnvioSeg: number
+  /** Envios de OTP por hora, por PI e por contato. */
+  otpEnviosPorHora: number
+  /** Dias de validade do link após encerramento/cancelamento do PI. */
+  linkValidadeDiasPosEncerramento: number
+  /** Metadados de auditoria (preenchidos pelo servidor). */
+  atualizadoEm?: string
+  /** `Usuario.id` de quem alterou por último. */
+  atualizadoPor?: string
+}
+
+export const CAMPOS_CONFIGURACAO_SEGURANCA = [
+  'otpValidadeMin',
+  'sessaoLinkDuracaoMin',
+  'otpTentativas',
+  'otpIntervaloEnvioSeg',
+  'otpEnviosPorHora',
+  'linkValidadeDiasPosEncerramento',
+] as const
+
+export type CampoConfiguracaoSeguranca = (typeof CAMPOS_CONFIGURACAO_SEGURANCA)[number]
+
+export const CAMPO_CONFIGURACAO_SEGURANCA_LABELS: Record<CampoConfiguracaoSeguranca, string> = {
+  otpValidadeMin: 'Validade do código (OTP)',
+  sessaoLinkDuracaoMin: 'Duração da sessão do link',
+  otpTentativas: 'Tentativas por código',
+  otpIntervaloEnvioSeg: 'Intervalo mínimo entre envios',
+  otpEnviosPorHora: 'Envios por hora (por PI e por contato)',
+  linkValidadeDiasPosEncerramento: 'Validade do link após encerramento do PI',
+}
+
+/** Unidade em que cada campo é guardado (banco e API). */
+export const CAMPO_CONFIGURACAO_SEGURANCA_UNIDADES: Record<CampoConfiguracaoSeguranca, string> = {
+  otpValidadeMin: 'min',
+  sessaoLinkDuracaoMin: 'min',
+  otpTentativas: 'tentativas',
+  otpIntervaloEnvioSeg: 's',
+  otpEnviosPorHora: 'envios',
+  linkValidadeDiasPosEncerramento: 'dias',
+}
+
+/**
+ * Limites e padrões, inclusive (min <= valor <= max). Fonte única para a UI e
+ * para a validação no servidor; espelham os CHECKs de
+ * `configuracao_seguranca` (db/migrations). Fixos no código: a tela não os edita.
+ */
+export const LIMITES_CONFIGURACAO_SEGURANCA: Record<
+  CampoConfiguracaoSeguranca,
+  { min: number; max: number; padrao: number }
+> = {
+  otpValidadeMin: { min: 1, max: 30, padrao: 5 },
+  sessaoLinkDuracaoMin: { min: 15, max: 720, padrao: 240 },
+  otpTentativas: { min: 3, max: 10, padrao: 5 },
+  otpIntervaloEnvioSeg: { min: 30, max: 600, padrao: 60 },
+  otpEnviosPorHora: { min: 1, max: 20, padrao: 5 },
+  linkValidadeDiasPosEncerramento: { min: 1, max: 365, padrao: 30 },
+}
+
+export const CONFIGURACAO_SEGURANCA_PADRAO: ConfiguracaoSeguranca = {
+  otpValidadeMin: LIMITES_CONFIGURACAO_SEGURANCA.otpValidadeMin.padrao,
+  sessaoLinkDuracaoMin: LIMITES_CONFIGURACAO_SEGURANCA.sessaoLinkDuracaoMin.padrao,
+  otpTentativas: LIMITES_CONFIGURACAO_SEGURANCA.otpTentativas.padrao,
+  otpIntervaloEnvioSeg: LIMITES_CONFIGURACAO_SEGURANCA.otpIntervaloEnvioSeg.padrao,
+  otpEnviosPorHora: LIMITES_CONFIGURACAO_SEGURANCA.otpEnviosPorHora.padrao,
+  linkValidadeDiasPosEncerramento:
+    LIMITES_CONFIGURACAO_SEGURANCA.linkValidadeDiasPosEncerramento.padrao,
 }
 
 export interface EmpresaConfig {

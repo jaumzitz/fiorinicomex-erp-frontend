@@ -28,6 +28,9 @@ Leia nesta ordem se for a primeira vez no projeto:
 5. **[05-implantacao-aws.md](05-implantacao-aws.md)** — arquitetura de
    implantação na AWS: compute, os três mecanismos de autenticação, storage,
    hosting do front-end, IaC.
+6. **[06-seguranca.md](06-seguranca.md)** — diretrizes de autenticação,
+   autorização, comunicação e proteção de dados (proposta, com decisões
+   pendentes).
 
 Se você é um agente de IA, comece por [`../CLAUDE.md`](../CLAUDE.md): resume
 comandos, convenções e as armadilhas conhecidas do código.

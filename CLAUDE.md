@@ -14,7 +14,9 @@ autenticação. Todo o estado vive em React Context inicializado por
 `src/data/mock-data.ts`, e um reload descarta as alterações. A Fase 2 ainda
 não começou — arquitetura de implantação decidida em 2026-09-27 (AWS: Aurora
 Serverless v2 + Lambda/API Gateway + S3 + Cognito, era Supabase até então),
-ver `docs/05-implantacao-aws.md`. Nada disso está provisionado ainda.
+ver `docs/05-implantacao-aws.md`. Nada disso está provisionado ainda (há CDK em `infra/` com
+stacks de banco, storage e auth, só sintetizadas). Decisões de segurança em
+`docs/06-seguranca.md`; parâmetros em `/admin/seguranca` (mock na Fase 1).
 
 ## Comandos
 
@@ -38,6 +40,7 @@ mexer em modelo de dados ou criar telas:
 - `docs/03-modelo-dominio.md` — entidades e campos, espelhando `src/types/domain.ts`
 - `docs/04-schema-banco.md` — schema Postgres proposto (+ `db/migrations/`)
 - `docs/05-implantacao-aws.md` — arquitetura AWS (compute, auth, storage, IaC)
+- `docs/06-seguranca.md` — autenticação, autorização, protocolos e LGPD (proposta)
 - `fiorini-comex-contexto.md` — requisitos originais do cliente
 
 **Mantenha esses documentos em dia.** Mudou o modelo de domínio? Atualize
@@ -81,11 +84,11 @@ mexer em modelo de dados ou criar telas:
 - **O `<main>` é quem rola**, não a página: `AppLayout` é uma casca
   `h-svh overflow-hidden` com a sidebar fora da área rolável. Não assuma
   scroll de documento ao criar telas.
-- **`domain-queries.ts` lê o array estático de `mock-data.ts`**, não o
-  Context — uma empresa criada na sessão pode não aparecer em telas que usam
-  `getEmpresa`/`getCliente` (`colunas.ts`, `ProcessosCards.tsx`,
-  `Welcome.tsx`, `BI.tsx`). É o gap de "duas fontes de verdade"; some quando
-  houver banco.
+- **Lookup de empresa/cliente**: use `useBuscarEmpresa()`
+  (`EmpresasCadastradasContext`), que lê o estado vivo. Funções puras que
+  precisam resolver empresa (`colunas.ts`, `countByCliente`) recebem o
+  `buscarEmpresa` como parâmetro. Não importe `empresas` de `mock-data.ts`
+  fora do Context.
 - **Radix escuta Escape em `document`, fase de captura**: `stopPropagation`
   num campo aninhado não impede o Sheet/Dialog de fechar. Use
   `onEscapeKeyDown` + `preventDefault()` no `SheetContent`/`DialogContent`
@@ -115,5 +118,6 @@ mexer em modelo de dados ou criar telas:
 
 Autenticação real (a tela `/login` é casca de UI, sem sessão nem rota
 protegida), upload real de anexos, geração do numerário em PDF, envio de
-e-mail e o portal do cliente. Todos estão detalhados como pendências em
+e-mail (exceção na Fase 2: só o OTP do link do PI, via Amazon SES) e o portal
+do cliente. Todos estão detalhados como pendências em
 `docs/02-frontend.md`.

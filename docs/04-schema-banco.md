@@ -9,7 +9,8 @@ nomes já usados no front-end (só troca de `camelCase` para `snake_case`).
 
 O SQL executável correspondente está em
 [`db/migrations/20260808000000_initial_schema.sql`](../db/migrations/20260808000000_initial_schema.sql).
-Como o projeto ainda não tem nenhum RDS provisionado, essa migração é editada
+Mudanças de segurança (2026-12-19) estão numa migração incremental própria,
+`20261219000000_seguranca_auth_auditoria.sql`. Como o projeto ainda não tem nenhum RDS provisionado, a migração inicial é editada
 diretamente para acompanhar o modelo de domínio (não há histórico de
 migração "real" para preservar ainda) — isso deve mudar assim que houver uma
 instância rodando: dali em diante, mudanças de schema devem virar novas
@@ -165,6 +166,51 @@ erDiagram
         text cargo
         timestamptz criado_em
         boolean ativo
+        text cognito_sub UK
+        enum papel
+    }
+
+    CONFIGURACAO_SEGURANCA {
+        uuid id PK
+        integer otp_validade_min
+        integer sessao_link_duracao_min
+        integer otp_tentativas
+        integer otp_intervalo_envio_seg
+        integer otp_envios_por_hora
+        integer link_validade_dias_pos_encerramento
+        timestamptz atualizado_em
+        uuid atualizado_por FK
+    }
+
+    LINK_OTP {
+        uuid id PK
+        uuid processo_id FK
+        uuid contato_id FK
+        text codigo_hash
+        timestamptz expira_em
+        integer tentativas
+        timestamptz usado_em
+        timestamptz criado_em
+    }
+
+    LINK_ACESSOS {
+        uuid id PK
+        uuid processo_id FK
+        timestamptz criado_em
+        text ip_truncado
+    }
+
+    AUDITORIA {
+        uuid id PK
+        timestamptz criado_em
+        uuid usuario_id FK
+        enum grupo
+        text acao
+        text entidade
+        uuid entidade_id
+        jsonb valor_anterior
+        jsonb valor_novo
+        text ip_truncado
     }
 
     PORTAL_USUARIOS {
@@ -255,6 +301,7 @@ erDiagram
         uuid id PK
         uuid processo_id FK
         text autor
+        uuid usuario_id FK
         text texto
         timestamptz criado_em
         boolean visivel_no_portal
@@ -266,6 +313,8 @@ erDiagram
         uuid id PK
         uuid processo_id FK
         text nome_arquivo
+        text nome_original
+        text tipo_mime
         bigint tamanho_bytes
         timestamptz enviado_em
         boolean visivel_no_portal
@@ -286,16 +335,72 @@ erDiagram
     PROCESSOS ||--o{ ANEXOS : "possui"
     NUMERARIOS ||--o{ NUMERARIO_TRIBUTOS : "possui"
     TRIBUTOS_CATALOGO ||--o{ NUMERARIO_TRIBUTOS : "sugere descricao para"
+    PROCESSOS ||--o{ LINK_OTP : "tem OTPs de link"
+    CONTATOS_EMPRESA ||--o{ LINK_OTP : "recebe codigo"
+    PROCESSOS ||--o{ LINK_ACESSOS : "registra acessos por link"
+    USUARIOS ||--o{ COMENTARIOS : "e autor de (usuario_id)"
+    USUARIOS ||--o{ AUDITORIA : "executa"
+    USUARIOS ||--o| CONFIGURACAO_SEGURANCA : "alterou por ultimo"
 ```
 
 > `USUARIOS.id` **não** referencia mais `auth.users` (isso era Supabase Auth;
 > o provedor agora é Cognito — ver [05-implantacao-aws.md](05-implantacao-aws.md)).
-> A migração ainda não foi atualizada para mapear `usuarios` a um
-> `cognito_sub` do User Pool interno, ao contrário de `PORTAL_USUARIOS`, que
-> já nasce com essa coluna (User Pool separado, do portal do cliente).
-> `EMPRESA_CONFIG` e `PREFERENCIAS_SISTEMA` são tabelas singleton (uma única
-> linha, reforçada por índice único parcial) — não se relacionam com mais
-> nada.
+> Desde a migração `20261219000000_seguranca_auth_auditoria.sql`, `usuarios`
+> tem `cognito_sub` (único, nullable para linhas legadas) e `papel`
+> (`admin` | `desenvolvedor`, default `admin`), espelhando os grupos do
+> User Pool interno. `PORTAL_USUARIOS` já nascia com `cognito_sub` (User
+> Pool separado, do portal do cliente).
+> `EMPRESA_CONFIG`, `PREFERENCIAS_SISTEMA` e `CONFIGURACAO_SEGURANCA` são
+> tabelas singleton (uma única linha, reforçada por índice único parcial) —
+> só `CONFIGURACAO_SEGURANCA` se liga a outra tabela (`atualizado_por`).
+
+## Segurança, auditoria e portal (migração 2026-12-19)
+
+Migração incremental
+[`db/migrations/20261219000000_seguranca_auth_auditoria.sql`](../db/migrations/20261219000000_seguranca_auth_auditoria.sql),
+derivada de [06-seguranca.md](06-seguranca.md). A migração inicial **não** foi
+editada.
+
+- **`configuracao_seguranca`** (singleton, nasce com uma linha de padrões):
+  `otp_validade_min` 5 (1-30), `sessao_link_duracao_min` 240 (15-720),
+  `otp_tentativas` 5 (3-10), `otp_intervalo_envio_seg` 60 (30-600),
+  `otp_envios_por_hora` 5 (1-20), `link_validade_dias_pos_encerramento` 30
+  (1-365). Os limites são CHECKs e espelham
+  `LIMITES_CONFIGURACAO_SEGURANCA` em `domain.ts`. `atualizado_por` guarda
+  quem alterou; o histórico (anterior/novo) vai para `auditoria`.
+- **`link_otp`**: só o HMAC do código (`codigo_hash`), `expira_em`,
+  `tentativas`, `usado_em`. FKs com `on delete cascade` para `processos` e
+  `contatos_empresa` (contatos são soft delete; o cascade só vale para
+  remoção real do PI). Índices por `(processo_id, criado_em)` e
+  `(contato_id, criado_em)` (limite de envios/hora e intervalo mínimo) e por
+  `expira_em` (limpeza).
+- **`link_acessos`**: PI, hora e IP **truncado pela aplicação**. Retenção de
+  90 dias.
+- **`limpar_link_efemeros()`**: apaga OTPs expirados há mais de 1 dia (a
+  janela de 1 h do limite de envios precisa das linhas recentes) e acessos
+  com mais de 90 dias. Deve ser chamada por job agendado.
+- **`auditoria`** (append-only): `usuario_id` (nulo para ações do sistema),
+  `grupo` no momento da ação, `acao`, `entidade`, `entidade_id`,
+  `valor_anterior`/`valor_novo` (`jsonb`, sem segredos) e `ip_truncado`.
+  Trigger bloqueia `UPDATE`, `DELETE` e `TRUNCATE`, e há `REVOKE` para
+  `public`. A FK para `usuarios` não tem `on delete` (usuário é soft delete).
+  A expurgação por retenção de 5 anos exige rotina de manutenção que
+  desliga o trigger.
+- **`comentarios.usuario_id`** (FK nullable): `autor` texto continua
+  obrigatório para legado e exibição.
+- **`anexos`**: `nome_original` (como enviado; `nome_arquivo` é o nome de
+  exibição sanitizado), `tipo_mime` e `check (tamanho_bytes >= 0)`.
+- **Schema `portal` + role `netuno_portal_leitura`**: views
+  `portal.processos`, `produtos`, `numerarios`, `numerario_tributos`,
+  `comentarios` (só `ativo` e `visivel_no_portal`; sem `autor`/`usuario_id`),
+  `anexos` (só `visivel_no_portal`; sem `nome_original`), `dados_pagamento`
+  (de `empresa_config`, só dados bancários) e `contas` (cognito_sub ->
+  empresa). Ficam de fora fornecedor de frete/cotações, `usuarios`,
+  contatos e qualquer comentário/anexo privado. O numerário em digitação
+  (`nao_liberado`) é filtrado na view. A role é somente leitura
+  (`default_transaction_read_only`) e sem acesso às tabelas; **a senha vem
+  do Secrets Manager e é aplicada fora da migração**. O filtro por empresa
+  continua no código da API; as views só aplicam regras globais.
 
 ## Mapeamento tipo TypeScript → tabela
 
@@ -304,7 +409,8 @@ erDiagram
 | `Empresa` | `empresas` + `empresa_relacionamentos` + `contatos_empresa` |
 | `EmpresaConfig` | `empresa_config` (singleton) |
 | `PreferenciasSistema` | `preferencias_sistema` (singleton) |
-| `Usuario` | `usuarios` |
+| `Usuario` | `usuarios` (+ `papel`, `cognito_sub`) |
+| `ConfiguracaoSeguranca` | `configuracao_seguranca` (singleton) |
 | `ProcessoImportacao` | `processos` + `processo_fornecedores_cotados` |
 | `Produto` | `processo_produtos` |
 | `Numerario` | `numerarios` |
@@ -313,10 +419,9 @@ erDiagram
 | `Comentario` | `comentarios` |
 | `Anexo` | `anexos` |
 
-`portal_usuarios` não tem uma linha aqui porque não é um tipo de domínio de
-negócio — é uma tabela de infraestrutura de auth (mapeia uma conta Cognito do
-portal do cliente para uma `Empresa`), então não tem contrapartida em
-`domain.ts`.
+`portal_usuarios`, `link_otp`, `link_acessos` e `auditoria` não têm uma
+linha aqui porque não são tipos de domínio de negócio — são tabelas de
+infraestrutura de auth/segurança, sem contrapartida em `domain.ts`.
 
 ## O que ainda falta decidir antes de provisionar
 

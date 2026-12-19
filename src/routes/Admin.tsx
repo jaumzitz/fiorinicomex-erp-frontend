@@ -1,4 +1,4 @@
-import { Building2, ChevronRight, Image, Landmark, Receipt, SlidersHorizontal, Users } from 'lucide-react'
+import { Building2, ChevronRight, Image, Landmark, Receipt, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 
@@ -41,6 +41,12 @@ const SECOES_ADMIN: { to: string; icon: LucideIcon; titulo: string; descricao: s
     icon: SlidersHorizontal,
     titulo: 'Preferências do sistema',
     descricao: 'Parâmetros de comportamento do front-end',
+  },
+  {
+    to: '/admin/seguranca',
+    icon: ShieldCheck,
+    titulo: 'Segurança e autenticação',
+    descricao: 'Validade do código OTP, sessão do link e limites de envio',
   },
 ]
 

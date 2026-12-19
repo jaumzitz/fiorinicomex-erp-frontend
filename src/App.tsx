@@ -7,6 +7,7 @@ import { EmpresasCadastradasProvider } from '@/store/EmpresasCadastradasContext'
 import { TributosCatalogoProvider } from '@/store/TributosCatalogoContext'
 import { UsuariosProvider } from '@/store/UsuariosContext'
 import { PreferenciasProvider } from '@/store/PreferenciasContext'
+import { ConfiguracaoSegurancaProvider } from '@/store/ConfiguracaoSegurancaContext'
 import Welcome from '@/routes/Welcome'
 import ProcessosImportacao from '@/routes/ProcessosImportacao'
 import EmpresasCadastro from '@/routes/EmpresasCadastro'
@@ -18,12 +19,14 @@ import AdminIdentidade from '@/routes/admin/AdminIdentidade'
 import AdminTributos from '@/routes/admin/AdminTributos'
 import AdminUsuarios from '@/routes/admin/AdminUsuarios'
 import AdminPreferencias from '@/routes/admin/AdminPreferencias'
+import AdminSeguranca from '@/routes/admin/AdminSeguranca'
 import Login from '@/routes/Login'
 
 function App() {
   return (
     <EmpresaConfigProvider>
       <PreferenciasProvider>
+        <ConfiguracaoSegurancaProvider>
         <ProcessosProvider>
           <EmpresasCadastradasProvider>
             <TributosCatalogoProvider>
@@ -43,6 +46,7 @@ function App() {
                       <Route path="admin/tributos" element={<AdminTributos />} />
                       <Route path="admin/usuarios" element={<AdminUsuarios />} />
                       <Route path="admin/preferencias" element={<AdminPreferencias />} />
+                      <Route path="admin/seguranca" element={<AdminSeguranca />} />
                     </Route>
                   </Routes>
                 </BrowserRouter>
@@ -50,6 +54,7 @@ function App() {
             </TributosCatalogoProvider>
           </EmpresasCadastradasProvider>
         </ProcessosProvider>
+        </ConfiguracaoSegurancaProvider>
       </PreferenciasProvider>
     </EmpresaConfigProvider>
   )
