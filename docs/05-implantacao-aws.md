@@ -17,6 +17,30 @@ decisões apressadas.
 | Storage | **S3**, bucket privado | Anexos do PI e as imagens de `empresa_config` (logo/ícone). Acesso só via **presigned URLs** (upload e download) geradas pela API — nunca bucket público, nunca bytes de arquivo passando pelo Lambda. |
 | IaC | **AWS CDK** (TypeScript) | Toda a infra (Aurora, Lambdas, Cognito, buckets, Amplify) definida em código, versionada — nada configurado manualmente no console. Mesma linguagem do front-end/API. |
 
+## Região e domínios (decidido 2026-12-19)
+
+- **Região: `sa-east-1` (América do Sul — São Paulo)** para toda a infra.
+  Fixada em `infra/bin/app.ts` (`env.region`), não depende mais do profile
+  do CLI. Latência baixa para os usuários e os dados ficam no Brasil (LGPD).
+- **ERP interno:** `netuno.fiorinicomex.com.br` (app Amplify do ERP).
+- **Portal do cliente:** `portal.fiorinicomex.com.br` (app Amplify do portal).
+- **DNS: Hostinger** (decidido 2026-12-19). A zona `fiorinicomex.com.br`
+  continua na Hostinger; **não** se usa Route 53. Registros criados à mão no
+  painel da Hostinger:
+  - 2 × CNAME (`netuno`, `portal`) apontando para o domínio do Amplify, mais
+    o CNAME de validação do certificado ACM que cada app do Amplify indica.
+  - SES (e-mail do OTP/numerário): 3 × CNAME de DKIM, TXT de DMARC e
+    SPF. **Só pode existir um TXT de SPF por domínio**: se a Hostinger já
+    publica um (e-mail hospedado lá), mesclar o `include:amazonses.com` nele
+    em vez de criar um segundo. Não mexer nos MX existentes.
+  - Esses registros não são gerenciados pelo CDK (zona fora da AWS): ficam
+    como passo manual de implantação.
+  - Essas duas origens entram na CORS da API e do bucket, na CSP e nos
+    clients do Cognito (callback/logout URLs).
+- Domínio personalizado do Hosted UI do Cognito, se for usado, exige
+  certificado ACM em `us-east-1` (limitação do Cognito, independe da região
+  da stack).
+
 ## Modelo de autenticação
 
 Três mecanismos, para três públicos diferentes — **não é um auth único**:
@@ -114,11 +138,27 @@ Headless Chromium (Playwright/Puppeteer) rodando num Lambda via layer (ex.
 (pdf-lib/PDFKit), que criaria um segundo template pra manter em paralelo do
 que já existe.
 
+## Implementado em infra/ (2026-12-19)
+
+- `AuthStack` (`infra/lib/auth-stack.ts`): dois User Pools (interno e portal),
+  sem auto-cadastro, MFA TOTP obrigatório, senha mínima de 12, grupos `admin`
+  e `desenvolvedor` no interno, clients SPA com Authorization Code + PKCE,
+  access/id token de 30 min, refresh de 7 (interno) e 30 dias (portal),
+  `PreventUserExistenceErrors`. Plano LITE (rotação de refresh token e MFA por
+  e-mail exigem plano pago, ficam de fora). Prefixo do Hosted UI é
+  placeholder: trocar antes do deploy.
+- `StorageStack`: CORS do bucket com métodos e headers explícitos.
+- Nada foi implantado. Sem API Gateway/Lambda/authorizers ainda.
+- Decisões de segurança (OTP por e-mail no link, SES, sem WAF, retenção de 5
+  anos): ver [06-seguranca.md](06-seguranca.md). Migração:
+  `db/migrations/20261219000000_seguranca_auth_auditoria.sql`.
+
 ## O que ainda falta decidir
 
-- **Envio de e-mail**: provedor já definido fora deste plano (Google
-  Workspace, ver `fiorini-comex-contexto.md`), mas a implementação (quando
-  enviar, como autenticar o envio, template) foi explicitamente deixada
-  para depois — não bloqueia o resto da arquitetura.
+- **Envio de e-mail**: decidido em 2026-12-19, **Amazon SES** só para o OTP
+  do link do PI (06, seção 2.4). Demais e-mails continuam fora de escopo.
+  Pendente: stack do SES, domínio verificado, SPF/DKIM/DMARC.
+- Break-glass do admin (perda do TOTP) e role de banco de escrita para
+  `link_otp`/`link_acessos` ainda sem desenho.
 - Pendências puramente de domínio/UI que não mudam com a escolha de AWS —
   ver [02-frontend.md](02-frontend.md), "O que falta para a Fase 2".

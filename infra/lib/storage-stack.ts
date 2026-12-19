@@ -46,13 +46,21 @@ export class StorageStack extends Stack {
       ],
       cors: [
         {
-          allowedMethods: [
-            s3.HttpMethods.GET,
-            s3.HttpMethods.PUT,
-            s3.HttpMethods.HEAD,
-          ],
+          // Mínimo: GET (download) e PUT (upload presigned).
+          allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT],
           allowedOrigins: props?.allowedOrigins ?? ['http://localhost:5173'],
-          allowedHeaders: ['*'],
+          // Presigned PUT: content-type + cabeçalhos x-amz-* que o SDK assina.
+          allowedHeaders: [
+            'content-type',
+            'content-md5',
+            'x-amz-content-sha256',
+            'x-amz-date',
+            'x-amz-security-token',
+            'x-amz-user-agent',
+            'x-amz-checksum-crc32',
+            'x-amz-sdk-checksum-algorithm',
+          ],
+          exposedHeaders: ['etag'],
           maxAge: 3000,
         },
       ],
