@@ -9,7 +9,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { getCliente } from '@/lib/domain-queries'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { cn } from '@/lib/utils'
 import { useProcessos } from '@/store/ProcessosContext'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
@@ -26,6 +26,7 @@ export function ProcessosKanban({
 }) {
   const { alterarStatus } = useProcessos()
   const formatarPi = useFormatarNumeroPi()
+  const buscarEmpresa = useBuscarEmpresa()
   const [arrastandoId, setArrastandoId] = useState<string | null>(null)
   const [colunaAlvo, setColunaAlvo] = useState<PiStatus | null>(null)
   const [cardContexto, setCardContexto] = useState<string | null>(null)
@@ -82,7 +83,7 @@ export function ProcessosKanban({
 
                 <div className="flex flex-col gap-2">
                   {itens.map((p) => {
-                    const cliente = getCliente(p.clienteId)
+                    const cliente = buscarEmpresa(p.clienteId)
                     return (
                       <div
                         key={p.id}

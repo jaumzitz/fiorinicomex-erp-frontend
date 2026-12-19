@@ -1,4 +1,4 @@
-import { getCliente, getEmpresa } from '@/lib/domain-queries'
+import type { BuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { formatarData } from '@/lib/date'
 import {
   MODAL_LABELS,
@@ -119,18 +119,22 @@ export function colunasIniciais(): ColunaEstado[] {
   }
 }
 
-export function celulaColuna(p: ProcessoImportacao, id: ColunaId): string {
+export function celulaColuna(
+  p: ProcessoImportacao,
+  id: ColunaId,
+  buscarEmpresa: BuscarEmpresa,
+): string {
   switch (id) {
     case 'cliente':
-      return getCliente(p.clienteId)?.nomeFantasia ?? '—'
+      return buscarEmpresa(p.clienteId)?.nomeFantasia ?? '—'
     case 'cnpj':
-      return getCliente(p.clienteId)?.cnpj ?? '—'
+      return buscarEmpresa(p.clienteId)?.cnpj ?? '—'
     case 'estagio':
       return ''
     case 'modal':
       return MODAL_LABELS[p.modal]
     case 'exportador':
-      return p.exportadorId ? (getEmpresa(p.exportadorId)?.nomeFantasia ?? '—') : '—'
+      return p.exportadorId ? (buscarEmpresa(p.exportadorId)?.nomeFantasia ?? '—') : '—'
     case 'referenciaCliente':
       return p.referenciaCliente ?? '—'
     case 'licencaImportacao':
@@ -152,7 +156,7 @@ export function celulaColuna(p: ProcessoImportacao, id: ColunaId): string {
     case 'conhecimentoEmbarque':
       return p.conhecimentoEmbarque ?? '—'
     case 'fornecedorFrete':
-      return p.fornecedorFreteId ? (getEmpresa(p.fornecedorFreteId)?.nomeFantasia ?? '—') : '—'
+      return p.fornecedorFreteId ? (buscarEmpresa(p.fornecedorFreteId)?.nomeFantasia ?? '—') : '—'
     case 'dataLiberacaoMapa':
       return formatarData(p.dataLiberacaoMapa) || '—'
     case 'dataChegada':
@@ -207,20 +211,21 @@ export type ColunaOrdenavel = ColunaId | 'numero'
 export function valorOrdenacaoColuna(
   p: ProcessoImportacao,
   id: ColunaOrdenavel,
+  buscarEmpresa: BuscarEmpresa,
 ): string | number | null {
   switch (id) {
     case 'numero':
       return Number(p.numero.replace(/\D/g, ''))
     case 'cliente':
-      return getCliente(p.clienteId)?.nomeFantasia ?? null
+      return buscarEmpresa(p.clienteId)?.nomeFantasia ?? null
     case 'cnpj':
-      return getCliente(p.clienteId)?.cnpj ?? null
+      return buscarEmpresa(p.clienteId)?.cnpj ?? null
     case 'estagio':
       return PI_STATUSES.indexOf(p.status)
     case 'modal':
       return MODAL_LABELS[p.modal]
     case 'exportador':
-      return p.exportadorId ? (getEmpresa(p.exportadorId)?.nomeFantasia ?? null) : null
+      return p.exportadorId ? (buscarEmpresa(p.exportadorId)?.nomeFantasia ?? null) : null
     case 'referenciaCliente':
       return p.referenciaCliente ?? null
     case 'licencaImportacao':
@@ -242,7 +247,7 @@ export function valorOrdenacaoColuna(
     case 'conhecimentoEmbarque':
       return p.conhecimentoEmbarque ?? null
     case 'fornecedorFrete':
-      return p.fornecedorFreteId ? (getEmpresa(p.fornecedorFreteId)?.nomeFantasia ?? null) : null
+      return p.fornecedorFreteId ? (buscarEmpresa(p.fornecedorFreteId)?.nomeFantasia ?? null) : null
     case 'dataLiberacaoMapa':
       return p.dataLiberacaoMapa ?? null
     case 'dataChegada':
@@ -289,9 +294,10 @@ export function compararProcessos(
   b: ProcessoImportacao,
   coluna: ColunaOrdenavel,
   direcao: DirecaoOrdenacao,
+  buscarEmpresa: BuscarEmpresa,
 ): number {
-  const valorA = valorOrdenacaoColuna(a, coluna)
-  const valorB = valorOrdenacaoColuna(b, coluna)
+  const valorA = valorOrdenacaoColuna(a, coluna, buscarEmpresa)
+  const valorB = valorOrdenacaoColuna(b, coluna, buscarEmpresa)
   if (valorA === null && valorB === null) return 0
   if (valorA === null) return 1
   if (valorB === null) return -1

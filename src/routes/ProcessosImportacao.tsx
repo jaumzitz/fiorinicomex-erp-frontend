@@ -28,7 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { empresas } from '@/data/mock-data'
-import { getCliente } from '@/lib/domain-queries'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { normalizarNumeroPi } from '@/lib/numero-pi'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -130,6 +130,7 @@ function ComboboxCliente({
 
 export default function ProcessosImportacao() {
   const { processos, criarProcesso } = useProcessos()
+  const buscarEmpresa = useBuscarEmpresa()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [searchParams, setSearchParams] = useSearchParams()
   const [busca, setBusca] = useState('')
@@ -163,17 +164,17 @@ export default function ProcessosImportacao() {
   const clientesUnicos = useMemo(() => {
     const map = new Map<string, string>()
     for (const p of processos) {
-      const cliente = getCliente(p.clienteId)
+      const cliente = buscarEmpresa(p.clienteId)
       if (cliente) map.set(cliente.id, cliente.nomeFantasia)
     }
     return [...map.entries()].map(([id, nome]) => ({ id, nome }))
-  }, [processos])
+  }, [processos, buscarEmpresa])
 
   const processosFiltrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
     const termoNumero = normalizarNumeroPi(busca.trim())
     return processos.filter((p) => {
-      const cliente = getCliente(p.clienteId)
+      const cliente = buscarEmpresa(p.clienteId)
       const combinaTermo =
         termo === '' ||
         p.numero.toLowerCase().includes(termo) ||
@@ -183,7 +184,7 @@ export default function ProcessosImportacao() {
       const combinaCliente = clienteFiltro === 'todos' || p.clienteId === clienteFiltro
       return combinaTermo && combinaStatus && combinaCliente
     })
-  }, [processos, busca, statusFiltro, clienteFiltro])
+  }, [processos, busca, statusFiltro, clienteFiltro, buscarEmpresa])
 
   function abrirProcesso(id: string) {
     const processo = processos.find((p) => p.id === id)

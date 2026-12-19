@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 
 import { empresas as empresasIniciais } from '@/data/mock-data'
 import type { ContatoEmpresa, Empresa, TipoRelacionamentoEmpresa } from '@/types/domain'
@@ -102,6 +102,17 @@ export function EmpresasCadastradasProvider({ children }: { children: ReactNode 
       {children}
     </EmpresasCadastradasContext.Provider>
   )
+}
+
+export type BuscarEmpresa = (id: string) => Empresa | undefined
+
+/** Busca empresa por id no estado vivo do Context (inclui as criadas na sessão). */
+export function useBuscarEmpresa(): BuscarEmpresa {
+  const { empresas } = useEmpresasCadastradas()
+  return useMemo(() => {
+    const porId = new Map(empresas.map((e) => [e.id, e]))
+    return (id: string) => porId.get(id)
+  }, [empresas])
 }
 
 export function useEmpresasCadastradas() {

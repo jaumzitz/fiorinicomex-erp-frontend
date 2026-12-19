@@ -9,9 +9,9 @@ import {
   processosAtivos,
   proximasChegadas,
   proximosEmbarques,
-  getCliente,
 } from '@/lib/domain-queries'
 import { formatarData } from '@/lib/date'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { useProcessos } from '@/store/ProcessosContext'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
 import { PI_STATUS_LABELS } from '@/types/domain'
@@ -19,6 +19,7 @@ import { PI_STATUS_LABELS } from '@/types/domain'
 export default function Welcome() {
   const { processos } = useProcessos()
   const formatarPi = useFormatarNumeroPi()
+  const buscarEmpresa = useBuscarEmpresa()
   const statusCounts = countByStatus(processos)
   const ativos = processosAtivos(processos)
   const embarques = proximosEmbarques(processos)
@@ -114,7 +115,7 @@ export default function Welcome() {
                     <Wallet className="text-muted-foreground size-4 shrink-0" />
                     <span className="font-medium">{formatarPi(p.numero)}</span>
                     <span className="text-muted-foreground">
-                      {getCliente(p.clienteId)?.nomeFantasia} — numerário enviado em{' '}
+                      {buscarEmpresa(p.clienteId)?.nomeFantasia} — numerário enviado em{' '}
                       {formatarData(p.numerarioEnviadoEm)}, ainda sem confirmação de
                       pagamento
                     </span>
@@ -137,7 +138,7 @@ export default function Welcome() {
               {embarques.map((p) => (
                 <li key={p.id} className="flex items-center justify-between text-sm">
                   <span>
-                    {formatarPi(p.numero)} — {getCliente(p.clienteId)?.nomeFantasia}
+                    {formatarPi(p.numero)} — {buscarEmpresa(p.clienteId)?.nomeFantasia}
                   </span>
                   <span className="text-muted-foreground">
                     {formatarData(p.previsaoEmbarque)}
@@ -160,7 +161,7 @@ export default function Welcome() {
               {chegadas.map((p) => (
                 <li key={p.id} className="flex items-center justify-between text-sm">
                   <span>
-                    {formatarPi(p.numero)} — {getCliente(p.clienteId)?.nomeFantasia}
+                    {formatarPi(p.numero)} — {buscarEmpresa(p.clienteId)?.nomeFantasia}
                   </span>
                   <span className="text-muted-foreground">
                     {formatarData(p.previsaoChegada)}

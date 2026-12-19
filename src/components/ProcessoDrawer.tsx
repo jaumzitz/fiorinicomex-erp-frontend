@@ -52,13 +52,12 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/StatusBadge'
 import { NumerarioPreview } from '@/components/NumerarioPreview'
-import { getCliente } from '@/lib/domain-queries'
 import { hoje, formatarData } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { useProcessos } from '@/store/ProcessosContext'
 import { useEmpresaConfig } from '@/store/EmpresaConfigContext'
-import { useEmpresasCadastradas } from '@/store/EmpresasCadastradasContext'
+import { useBuscarEmpresa, useEmpresasCadastradas } from '@/store/EmpresasCadastradasContext'
 import { useTributosCatalogo } from '@/store/TributosCatalogoContext'
 import { usePreferencias } from '@/store/PreferenciasContext'
 import { formatarNumeroPi } from '@/lib/numero-pi'
@@ -412,6 +411,7 @@ export function ProcessoDrawer({
     removerProduto,
   } = useProcessos()
   const { empresas, criarEmpresa } = useEmpresasCadastradas()
+  const buscarEmpresa = useBuscarEmpresa()
   const { tributosCatalogo, adicionarTributoCatalogo } = useTributosCatalogo()
   const { empresa: empresaConfig } = useEmpresaConfig()
   const [numerarioAberto, setNumerarioAberto] = useState(false)
@@ -503,17 +503,17 @@ export function ProcessoDrawer({
 
   useEffect(() => {
     if (open && processo) {
-      const clienteAtual = getCliente(processo.clienteId)
+      const clienteAtual = buscarEmpresa(processo.clienteId)
       document.title = `${formatarNumeroPi(processo.numero, preferencias.separadorNumeroPi)} | ${clienteAtual?.nomeFantasia ?? 'ERP Fiorini Comex'}`
     }
     return () => {
       document.title = 'ERP Fiorini Comex'
     }
-  }, [open, processo?.numero, processo?.clienteId, preferencias.separadorNumeroPi])
+  }, [open, processo?.numero, processo?.clienteId, preferencias.separadorNumeroPi, buscarEmpresa])
 
   if (!processo) return null
 
-  const cliente = getCliente(processo.clienteId)
+  const cliente = buscarEmpresa(processo.clienteId)
   const contatosComEmail = (cliente?.contatos ?? []).filter((c) => c.ativo && c.email)
   const fornecedoresFrete = empresas.filter(
     (e) => e.ativo && e.tiposRelacionamento.includes('fornecedor_frete'),

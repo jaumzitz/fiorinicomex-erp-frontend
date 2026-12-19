@@ -1,13 +1,5 @@
-import { empresas } from '@/data/mock-data'
+import type { BuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { PI_STATUSES, type PiStatus, type ProcessoImportacao } from '@/types/domain'
-
-export function getEmpresa(empresaId: string) {
-  return empresas.find((e) => e.id === empresaId)
-}
-
-export function getCliente(clienteId: string) {
-  return getEmpresa(clienteId)
-}
 
 export function countByStatus(processos: ProcessoImportacao[]): Record<PiStatus, number> {
   const counts = Object.fromEntries(PI_STATUSES.map((s) => [s, 0])) as Record<
@@ -18,13 +10,13 @@ export function countByStatus(processos: ProcessoImportacao[]): Record<PiStatus,
   return counts
 }
 
-export function countByCliente(processos: ProcessoImportacao[]) {
+export function countByCliente(processos: ProcessoImportacao[], buscarEmpresa: BuscarEmpresa) {
   const counts = new Map<string, number>()
   for (const p of processos) {
     counts.set(p.clienteId, (counts.get(p.clienteId) ?? 0) + 1)
   }
   return [...counts.entries()]
-    .map(([clienteId, total]) => ({ cliente: getCliente(clienteId), total }))
+    .map(([clienteId, total]) => ({ cliente: buscarEmpresa(clienteId), total }))
     .sort((a, b) => b.total - a.total)
 }
 

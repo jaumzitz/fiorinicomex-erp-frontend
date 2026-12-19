@@ -8,6 +8,7 @@ import {
   proximosEmbarques,
 } from '@/lib/domain-queries'
 import { formatarData } from '@/lib/date'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { useProcessos } from '@/store/ProcessosContext'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
 import { PI_STATUSES } from '@/types/domain'
@@ -15,8 +16,9 @@ import { PI_STATUSES } from '@/types/domain'
 export default function BI() {
   const { processos } = useProcessos()
   const formatarPi = useFormatarNumeroPi()
+  const buscarEmpresa = useBuscarEmpresa()
   const statusCounts = countByStatus(processos)
-  const porCliente = countByCliente(processos)
+  const porCliente = countByCliente(processos, buscarEmpresa)
   const embarques = proximosEmbarques(processos, 10)
   const chegadas = proximasChegadas(processos, 10)
   const maxStatusCount = Math.max(...Object.values(statusCounts), 1)

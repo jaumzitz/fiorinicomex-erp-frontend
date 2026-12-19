@@ -28,6 +28,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
 import type { ProcessoImportacao } from '@/types/domain'
 import {
@@ -64,6 +65,7 @@ export function ProcessosTable({
   onAbrirNovaAba: (id: string) => void
 }) {
   const formatarPi = useFormatarNumeroPi()
+  const buscarEmpresa = useBuscarEmpresa()
   const [linhaContexto, setLinhaContexto] = useState<string | null>(null)
   const [colunasAberto, setColunasAberto] = useState(false)
   const [colunas, setColunas] = useState<ColunaEstado[]>(colunasIniciais)
@@ -92,9 +94,9 @@ export function ProcessosTable({
   const processosOrdenados = useMemo(() => {
     if (!ordenacao) return processos
     return [...processos].sort((a, b) =>
-      compararProcessos(a, b, ordenacao.coluna, ordenacao.direcao),
+      compararProcessos(a, b, ordenacao.coluna, ordenacao.direcao, buscarEmpresa),
     )
-  }, [processos, ordenacao])
+  }, [processos, ordenacao, buscarEmpresa])
 
   function alternarColuna(id: ColunaId) {
     setColunas((atual) => atual.map((c) => (c.id === id ? { ...c, visivel: !c.visivel } : c)))
@@ -246,10 +248,10 @@ export function ProcessosTable({
                         {c.id === 'modal' && (
                           <span className="inline-flex items-center gap-1.5">
                             <ModalIcon modal={p.modal} className="text-muted-foreground size-4" />
-                            {celulaColuna(p, c.id)}
+                            {celulaColuna(p, c.id, buscarEmpresa)}
                           </span>
                         )}
-                        {c.id !== 'estagio' && c.id !== 'modal' && celulaColuna(p, c.id)}
+                        {c.id !== 'estagio' && c.id !== 'modal' && celulaColuna(p, c.id, buscarEmpresa)}
                       </TableCell>
                     ))}
                   </TableRow>

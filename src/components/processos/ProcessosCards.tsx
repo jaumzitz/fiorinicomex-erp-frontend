@@ -10,7 +10,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
-import { getCliente, getEmpresa } from '@/lib/domain-queries'
+import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
 import { formatarData } from '@/lib/date'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
 import { MODAL_LABELS, type ProcessoImportacao } from '@/types/domain'
@@ -25,6 +25,7 @@ export function ProcessosCards({
   onAbrirNovaAba: (id: string) => void
 }) {
   const formatarPi = useFormatarNumeroPi()
+  const buscarEmpresa = useBuscarEmpresa()
   const [cardContexto, setCardContexto] = useState<string | null>(null)
 
   if (processos.length === 0) {
@@ -56,8 +57,8 @@ export function ProcessosCards({
           onContextMenu={aoAbrirMenuContexto}
         >
           {processos.map((p) => {
-            const cliente = getCliente(p.clienteId)
-            const exportador = p.exportadorId ? getEmpresa(p.exportadorId) : undefined
+            const cliente = buscarEmpresa(p.clienteId)
+            const exportador = p.exportadorId ? buscarEmpresa(p.exportadorId) : undefined
             return (
               <Card
                 key={p.id}
