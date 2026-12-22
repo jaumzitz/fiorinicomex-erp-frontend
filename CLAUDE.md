@@ -9,13 +9,13 @@ processos de importação para a **Fiorini Comex**, despachante aduaneira
 operada por uma pessoa só. Entidade central: o **PI (Processo de
 Importação)**.
 
-**Fase 1: front-end sobre dados mockados.** Não existe back-end, banco nem
-autenticação. Todo o estado vive em React Context inicializado por
+**Fase 1: front-end sobre dados mockados.** Não existe back-end nem banco, e a
+autenticação é um **mock** (sessão e rotas protegidas funcionam, mas o
+provedor ignora a senha). Todo o estado vive em React Context inicializado por
 `src/data/mock-data.ts`, e um reload descarta as alterações. A Fase 2 ainda
-não começou — arquitetura de implantação decidida em 2026-09-27 (AWS: Aurora
-Serverless v2 + Lambda/API Gateway + S3 + Cognito, era Supabase até então),
-ver `docs/05-implantacao-aws.md`. Nada disso está provisionado ainda (há CDK em `infra/` com
-stacks de banco, storage e auth, só sintetizadas). Decisões de segurança em
+não começou. Decidido em 2026-12-22: começar **local**, num único Windows,
+com um programa Node + SQLite (sem Docker), ver `docs/09-implantacao-local.md`.
+O VPS (`docs/08`) fica adiado e a AWS foi descartada. Princípios de segurança em
 `docs/06-seguranca.md`; parâmetros em `/admin/seguranca` (mock na Fase 1).
 
 ## Comandos
@@ -39,8 +39,10 @@ mexer em modelo de dados ou criar telas:
 - `docs/02-frontend.md` — arquitetura, rotas, padrões de UI, lacunas conhecidas
 - `docs/03-modelo-dominio.md` — entidades e campos, espelhando `src/types/domain.ts`
 - `docs/04-schema-banco.md` — schema Postgres proposto (+ `db/migrations/`)
-- `docs/05-implantacao-aws.md` — arquitetura AWS (compute, auth, storage, IaC)
 - `docs/06-seguranca.md` — autenticação, autorização, protocolos e LGPD (proposta)
+- `docs/07-contrato-api.md` — proposta do contrato REST (`/interno`, `/portal`, `/link`), em revisão
+- `docs/08-implantacao-vps.md` — VPS Hostinger (adiado)
+- `docs/09-implantacao-local.md` — implantação atual: local no Windows (Node + SQLite)
 - `fiorini-comex-contexto.md` — requisitos originais do cliente
 
 **Mantenha esses documentos em dia.** Mudou o modelo de domínio? Atualize
@@ -84,6 +86,18 @@ mexer em modelo de dados ou criar telas:
 - **O `<main>` é quem rola**, não a página: `AppLayout` é uma casca
   `h-svh overflow-hidden` com a sidebar fora da área rolável. Não assuma
   scroll de documento ao criar telas.
+- **Sessão: `AuthContext` fica no topo, sessão em cookie `httpOnly`.** O
+  `AuthProvider` (`src/store/AuthContext.tsx`, hook `useAuth()`) delega a um
+  `ProvedorAutenticacao` (`src/lib/auth/`): `api` (padrão em produção; a API
+  ainda não existe) ou `mock`, que aceita qualquer senha (padrão em dev, abre
+  autenticado; `VITE_AUTH_MODE=mock-login` inicia anônimo, ver
+  `.env.example`). O front não tem token; nada de sessão, senha ou segredo TOTP
+  em `localStorage`, URL ou log. Os providers de negócio (`App.tsx`)
+  levam `key={idSessao}`: `sair()` os remonta e descarta o estado em memória.
+  Guardas de rota (`RotaProtegida`) são só UX; a autorização real é da API.
+- **Chamadas à API passam por `src/lib/api/cliente.ts`** (`api.get/post/...`):
+  base `/api` com cookie, 401 em rota interna dispara `sair()`, sem retry, sem
+  log de corpo/token. Ainda não é usado pelos Contexts.
 - **Lookup de empresa/cliente**: use `useBuscarEmpresa()`
   (`EmpresasCadastradasContext`), que lê o estado vivo. Funções puras que
   precisam resolver empresa (`colunas.ts`, `countByCliente`) recebem o
@@ -116,8 +130,7 @@ mexer em modelo de dados ou criar telas:
 
 ## Fora de escopo por enquanto
 
-Autenticação real (a tela `/login` é casca de UI, sem sessão nem rota
-protegida), upload real de anexos, geração do numerário em PDF, envio de
-e-mail (exceção na Fase 2: só o OTP do link do PI, via Amazon SES) e o portal
+Autenticação real no servidor (o front está pronto; falta a API), upload real de anexos, geração do numerário em PDF, envio de
+e-mail (exceção na Fase 2: convite, recuperação de senha e OTP do link do PI) e o portal
 do cliente. Todos estão detalhados como pendências em
 `docs/02-frontend.md`.

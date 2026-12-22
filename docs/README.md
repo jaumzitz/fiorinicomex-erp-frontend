@@ -24,43 +24,43 @@ Leia nesta ordem se for a primeira vez no projeto:
    como estão modeladas hoje em TypeScript (`src/types/domain.ts`), com o
    significado de cada campo.
 4. **[04-schema-banco.md](04-schema-banco.md)** — proposta de schema relacional
-   (Postgres/Aurora Serverless v2) derivada do modelo de domínio, com diagrama ER.
-5. **[05-implantacao-aws.md](05-implantacao-aws.md)** — arquitetura de
-   implantação na AWS: compute, os três mecanismos de autenticação, storage,
-   hosting do front-end, IaC.
+   (PostgreSQL) derivada do modelo de domínio, com diagrama ER.
+5. **[08-implantacao-vps.md](08-implantacao-vps.md)** — implantação no VPS
+   Hostinger: servidor, banco, autenticação, arquivos, backup e deploy.
 6. **[06-seguranca.md](06-seguranca.md)** — diretrizes de autenticação,
    autorização, comunicação e proteção de dados (proposta, com decisões
    pendentes).
+7. **[07-contrato-api.md](07-contrato-api.md)** — proposta do contrato REST
+   (`/interno`, `/portal`, `/link`), em revisão; base da migração dos Contexts.
+
+> **Etapa atual (2026-12-22): local, sem servidor** —
+> [09-implantacao-local.md](09-implantacao-local.md). O plano do VPS ficou para
+> depois.
 
 Se você é um agente de IA, comece por [`../CLAUDE.md`](../CLAUDE.md): resume
 comandos, convenções e as armadilhas conhecidas do código.
 
 ## Estado do projeto (resumo rápido)
 
-*Atualizado em 2026-09-27.*
+*Atualizado em 2026-12-21.*
 
 - **Fase atual**: front-end considerado **pronto por ora** (React 19 + Vite +
   TypeScript + Tailwind v4, PWA instalável), rodando inteiramente sobre
   **dados mockados em memória** (`src/data/mock-data.ts` + React Context).
   Não há back-end, banco de dados real, nem autenticação — tudo isso é o
   próximo passo. Um `F5` descarta qualquer alteração feita na sessão.
-- **Arquitetura de implantação decidida (2026-09-27): AWS** — Aurora
-  Serverless v2 (banco, ex-Supabase) + Lambda/API Gateway (API) + S3
-  (storage/anexos) + Cognito (dois User Pools) + link assinado por PI (auth)
-  + Amplify Hosting (front-end e portal do cliente) + CDK (IaC). Ver
-  [05-implantacao-aws.md](05-implantacao-aws.md) para o detalhe completo e o
-  que ainda falta decidir dentro dessa arquitetura.
-- **Próximo passo** (o motivo desta pasta existir): provisionar essa infra
-  via CDK a partir do schema proposto, depois substituir os Context
-  providers mockados por chamadas reais a essa API, mantendo os mesmos nomes
-  de campo (em português, `camelCase` no front, `snake_case` no banco) para
-  minimizar o retrabalho de UI.
+- **Implantação decidida (2026-12-21): VPS Hostinger** com Caddy, API Node,
+  PostgreSQL e arquivos em disco. Ver
+  [08-implantacao-vps.md](08-implantacao-vps.md). A AWS foi descartada por custo.
+- **Próximo passo**: provisionar o VPS, escrever a API e depois substituir os
+  Context providers mockados por chamadas a ela, mantendo os mesmos nomes de
+  campo (em português, `camelCase` no front, `snake_case` no banco).
 - Existe um rascunho de migração SQL em `db/migrations/`, mantido em
   sincronia com o modelo de domínio atual — ver [04-schema-banco.md](04-schema-banco.md).
   Nenhuma instância provisionada ainda.
 - Telas prontas: Boas-vindas, Processos de Importação (tabela/cards/kanban +
   drawer do PI), Cadastro de Empresas, BI, Administração (incl. usuários e
-  preferências de sistema) e Login (casca de UI). Falta o Portal do Cliente,
+  preferências de sistema) e Login (sessão e rotas protegidas em modo mock). Falta o Portal do Cliente,
   que é uma aplicação à parte.
 - Repositório: `https://github.com/jaumzitz/fiorinicomex-erp-frontend`,
   branch de trabalho `develop`.
