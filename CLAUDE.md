@@ -13,9 +13,9 @@ Importação)**.
 autenticação é um **mock** (sessão e rotas protegidas funcionam, mas o
 provedor ignora a senha). Todo o estado vive em React Context inicializado por
 `src/data/mock-data.ts`, e um reload descarta as alterações. A Fase 2 ainda
-não começou. Decidido em 2026-12-22: começar **local**, num único Windows,
-com um programa Node + SQLite (sem Docker), ver `docs/09-implantacao-local.md`.
-O VPS (`docs/08`) fica adiado e a AWS foi descartada. Princípios de segurança em
+não começou. Implantação decidida: **VPS Hostinger** (API Node + PostgreSQL),
+ver `docs/08-implantacao-vps.md`; a AWS foi descartada por custo e a opção
+**local** foi avaliada e abandonada em 2026-12-22. Princípios de segurança em
 `docs/06-seguranca.md`; parâmetros em `/admin/seguranca` (mock na Fase 1).
 
 ## Comandos
@@ -25,8 +25,6 @@ npm run dev                # Vite em http://localhost:5173
 npx tsc -b --noEmit        # type-check (mais rápido que o build)
 npm run lint               # oxlint
 npm run build              # tsc -b && vite build
-npm run build:local        # front sem login, para o programa local (server/)
-# em server/: npm run dev | build | start | backup | restaurar | typecheck
 ```
 
 Não há testes automatizados. Verificação padrão: type-check + lint + abrir a
@@ -40,11 +38,10 @@ mexer em modelo de dados ou criar telas:
 - `docs/01-dominio-negocio.md` — glossário (PI, DI, DUIMP, numerário, LPCO...) e fluxos
 - `docs/02-frontend.md` — arquitetura, rotas, padrões de UI, lacunas conhecidas
 - `docs/03-modelo-dominio.md` — entidades e campos, espelhando `src/types/domain.ts`
-- `docs/04-schema-banco.md` — schema SQLite (+ `db/migrations/`)
+- `docs/04-schema-banco.md` — schema Postgres proposto (+ `db/migrations/`)
 - `docs/06-seguranca.md` — autenticação, autorização, protocolos e LGPD (proposta)
 - `docs/07-contrato-api.md` — proposta do contrato REST (`/interno`, `/portal`, `/link`), em revisão
-- `docs/08-implantacao-vps.md` — VPS Hostinger (adiado)
-- `docs/09-implantacao-local.md` — implantação atual: local no Windows (Node + SQLite)
+- `docs/08-implantacao-vps.md` — implantação no VPS Hostinger
 - `fiorini-comex-contexto.md` — requisitos originais do cliente
 
 **Mantenha esses documentos em dia.** Mudou o modelo de domínio? Atualize
@@ -85,9 +82,6 @@ mexer em modelo de dados ou criar telas:
 
 ## Armadilhas conhecidas
 
-- **`npm run build` sobrescreve o `dist/` do programa local** com a versão que
-  pede login; rode `npm run build:local` depois. No PowerShell o npm engole
-  opções após `--` (ex.: `--dev`), e `backup`/`restaurar` agem nos dados reais.
 - **O `<main>` é quem rola**, não a página: `AppLayout` é uma casca
   `h-svh overflow-hidden` com a sidebar fora da área rolável. Não assuma
   scroll de documento ao criar telas.

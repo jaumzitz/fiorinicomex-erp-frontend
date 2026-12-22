@@ -1,231 +1,114 @@
-# Contrato da API REST
+# Contrato da API REST (proposta)
 
-**Situação em 2026-12-22:** as rotas `/interno` das seções 1 e 2 estão
-**implementadas** no programa local (`server/src/api/`,
-[09-implantacao-local.md](09-implantacao-local.md)). O front ainda usa Contexts
-mockados. A seção 3 lista o que ficou para depois; autenticação, portal e link
-por PI (seções 4 a 6) são **proposta**, para quando houver servidor
-([08-implantacao-vps.md](08-implantacao-vps.md)).
+> **2026-12-21:** hospedagem em VPS
+> ([08-implantacao-vps.md](08-implantacao-vps.md)).
 
-Fontes: `src/types/domain.ts` (modelo), [04-schema-banco.md](04-schema-banco.md)
-(tabelas), [06-seguranca.md](06-seguranca.md) (regras de acesso).
+Status: **proposta de 2026-12-19, para revisão.** Nada disto está
+implementado: não existe API nem endpoint. O front já tem o cliente da
+autenticação (seção 2.1); o restante ainda roda sobre Contexts mockados. Este documento é o que o lote 2 (migrar os Contexts para
+a API) e o back-end vão seguir, depois de revisado.
 
-## 1. Convenções
+Fontes: [03-modelo-dominio.md](03-modelo-dominio.md) / `src/types/domain.ts`
+(modelo), [04-schema-banco.md](04-schema-banco.md) (tabelas e views do
+portal), [06-seguranca.md](06-seguranca.md) (regras de acesso),
+[08-implantacao-vps.md](08-implantacao-vps.md) (infra). O cliente HTTP do
+front é `src/lib/api/cliente.ts`.
 
-- Base `/api/interno`, mesma origem do front. JSON UTF-8, campos com os nomes de
-  `domain.ts`. Respostas com `Cache-Control: no-store`.
-- **Sem autenticação nem papéis** no modo local: o programa só atende o próprio
-  computador (`Host`/`Origin`), e o ator é o administrador fixo do banco.
-  Com `--dev`, aceita também a origem do Vite (`localhost:5173`); o proxy do
-  Vite precisa de `changeOrigin: true`.
-- **Toda mutação devolve a entidade completa atualizada** (o PI inteiro, a
-  empresa inteira), inclusive `DELETE` de item. Criação responde `201`, o resto
-  `200`. Não há `204`.
-- **Servidor gera** `id`, `numero` do PI, `criadoEm`, `atualizadoEm`,
-  `atualizadoPor`, `autor` e `usuarioId` de comentário.
-- **Campo fora da lista é recusado** (`422`, `campo_nao_permitido`), inclusive
-  os gerados pelo servidor. Não devolva o objeto inteiro num `PATCH`.
-- Datas `YYYY-MM-DD` no fuso do computador (também `criadoEm`, `atualizadoEm`,
-  `enviadoEm`). Só `ConfiguracaoSeguranca.atualizadoEm` é instante ISO.
-- Dinheiro, câmbio e quantidade são `number` nas unidades de `domain.ts`; o
-  servidor arredonda para 2, 4 e 3 casas. Negativos são recusados.
-- Textos têm as pontas aparadas. Ações sem dados aceitam corpo vazio ou `{}`.
-- Listas vêm inteiras, como array (sem paginação nem filtro).
+Itens marcados **[DECISÃO]** são escolhas minhas, sem respaldo nos outros
+documentos, para o usuário aprovar ou trocar. Itens **[DOMÍNIO]** precisam de
+mudança em `domain.ts` (via `especialista-banco`).
 
-### PATCH: `null` limpa, ausente não mexe
+## 1. Convenções gerais
 
-> | No corpo | Efeito |
-> |---|---|
-> | campo ausente (ou `undefined`, que o JSON descarta) | não mexe |
-> | `null` (ou `""`) num campo opcional | **limpa** |
-> | `null` ou `""` num campo obrigatório | `422` |
->
-> Para limpar, o front precisa mandar `null`: `{ exportadorId: null }`, nunca
-> `{ exportadorId: undefined }`.
->
-> Nas respostas, **opcional vazio vem ausente**, nunca `null`.
-
-Textos que o domínio exige mas podem ficar em branco (linha recém-criada)
-aceitam `""` ou `null` e voltam como `""`: `contato.nome`, `produto.nome`,
-`tributo.descricao`, `numerario.invoice` e todos os de `EmpresaConfig`.
+- **Formato**: JSON UTF-8. Campos em `camelCase` e em português, com os
+  mesmos nomes de `domain.ts` (o front não precisa de camada de tradução).
+  Datas `YYYY-MM-DD`; instantes (`criadoEm` de comentário, `atualizadoEm`)
+  em ISO 8601 UTC. O banco usa `snake_case`; a conversão é do back-end.
+- **Três famílias de rota**, cada uma com sua verificação
+  (docs/06, seção 3). Um token de uma família nunca vale em outra:
+  - `/interno/*`: sessão de conta **interna** (papéis `admin` e `desenvolvedor`).
+  - `/portal/*`: sessão de conta do **portal** (cliente).
+  - `/link/*`: rota do **link por PI** (JWT do link, depois sessão do OTP).
+- **Versionamento** **[DECISÃO]**: sem `/v1` no caminho. Front e API são
+  publicados juntos por uma pessoa só; mudanças são aditivas e uma quebra
+  vira `/interno/v2/...` quando precisar. Evita um prefixo que ninguém usa.
+- **Prefixo**: todas as rotas ficam sob `/api`, na mesma origem do front; os
+  caminhos deste documento são relativos a ele.
+- **Autenticação**: sessão no banco em cookie `__Host-`, `httpOnly`, `Secure`,
+  `SameSite`, enviado pelo navegador. Nenhum token acessível ao JavaScript.
+  Escritas verificam o header `Origin`. Só `/link/*` usa
+  `Authorization: Bearer`.
+- **Papel e empresa vêm da sessão e do banco, nunca do corpo ou da query.** O
+  cliente do portal não envia `clienteId`; o servidor o resolve por
+  `portal_usuarios` (`auth_id` → `empresa_id`).
+- **Servidor gera** `id` (uuid), `numero` do PI (`PI-{n}` por contador),
+  `criadoEm`, `atualizadoEm`, `atualizadoPor`, `link_token_version`. Se vierem
+  no corpo, são **ignorados** (o front para de usar `crypto.randomUUID()` e
+  `proximoNumero()`; passa a usar o que a resposta devolve).
+- **Escrita com lista explícita de campos** (anti mass assignment). Cada
+  recurso abaixo lista os campos aceitos; qualquer outro é descartado ou
+  rejeitado (`422`, ver a política abaixo). `ativo` nunca vem no corpo: muda
+  por ação dedicada (`/inativar`, `/reativar`).
+- **Campo desconhecido no corpo** **[DECISÃO]**: rejeitar com `422` (modo
+  `strict` do schema) em vez de ignorar em silêncio. Pega erro de digitação do
+  front cedo. Exceção: os campos "servidor gera" acima, que o front pode
+  reenviar ao devolver um objeto inteiro; esses são descartados.
+- **Validação**: schema (ex.: Zod) em toda rota: tipos, tamanhos, enums de
+  `domain.ts`, formato de data, CNPJ com dígitos verificadores. SQL sempre
+  parametrizado.
+- **Consistência de edição** **[DECISÃO]**: `PATCH` de processo aceita
+  `atualizadoEm` opcional como "versão esperada". Se divergir do banco,
+  `409 conflito_versao`. Protege contra duas abas/sessões (admin e
+  desenvolvedor) sobrescrevendo uma à outra. Opcional no primeiro corte.
+- **Idempotência** **[DECISÃO]**: `POST` de criação aceita `Idempotency-Key`
+  (uuid do cliente), guardada 24 h; repetição devolve a resposta original.
+  Evita PI duplicado por duplo clique ou reenvio, já que o cliente não faz
+  retry automático de escrita. Opcional no primeiro corte.
+- **Exclusão**: soft delete (`ativo`) para empresas, contatos, comentários,
+  usuários e catálogo de tributos, exclusão real para produtos, anexos e
+  itens de tributo (regra do projeto, `CLAUDE.md`). Ver "`DELETE` vs
+  inativar" em cada recurso.
+- **Cache**: toda resposta com `Cache-Control: no-store`.
+- **Auditoria** (docs/06, seção 7): escritas sensíveis gravam em `auditoria`
+  (quem, grupo, ação, antes/depois). Marcadas com **[AUD]** abaixo.
+- **Throttling**: por rota na API, bem mais baixo em `/link/*`.
 
 ### 1.1 Erros
+
+Corpo único, nunca com stack trace nem detalhe interno:
 
 ```json
 {
   "codigo": "validacao",
-  "mensagem": "Descrição curta (para log, não para a tela)",
-  "campos": [{ "campo": "tributos.0.valor", "motivo": "abaixo_do_minimo" }]
+  "mensagem": "Descrição técnica curta (vai para log, não para a tela)",
+  "campos": [{ "campo": "cnpj", "motivo": "invalido" }]
 }
 ```
 
-`campos` só aparece em validação e nunca traz o valor enviado. Motivos:
-`obrigatorio`, `tipo_invalido`, `formato_invalido`, `valor_invalido`,
-`abaixo_do_minimo`, `acima_do_maximo`, `campo_nao_permitido`,
-`empresa_invalida`, `fornecedor_nao_cotado`.
+`campos` só aparece em validação e traz **nome do campo e motivo, nunca o valor
+enviado** (pode ser dado pessoal). O cliente do front mostra uma mensagem
+genérica por status e guarda `mensagem` só para log (`ErroApi.detalhe`).
 
 | Status | `codigo` | Quando |
 |---|---|---|
-| 400 | `requisicao_invalida` | JSON malformado |
-| 403 | `origem_recusada` | `Host`/`Origin` de fora |
-| 404 | `nao_encontrado` | Registro ou rota inexistente, comentário inativo, numerário ausente |
-| 409 | `transicao_invalida` | Estado do numerário não permite |
-| 409 | `cnpj_duplicado`, `email_duplicado` | Já cadastrado |
-| 409 | `usuario_do_programa` | Inativar ou mudar o papel do administrador fixo |
-| 413 | `muito_grande` | Corpo acima de 1 MB |
-| 422 | `validacao` | Entrada ou regra recusada (`campos`) |
-| 500 | `erro_interno` | Falha inesperada |
+| 400 | `requisicao_invalida` | JSON malformado, parâmetro de rota inválido |
+| 401 | `nao_autenticado` | Sessão ou token ausente, inválido ou expirado. **No front, 401 em rota interna encerra a sessão** |
+| 403 | `proibido` | Autenticado, mas o papel não permite (só `/interno`) |
+| 404 | `nao_encontrado` | Não existe. **No portal e no link, também quando é de outra empresa** |
+| 409 | `conflito`, `conflito_versao`, `transicao_invalida`, `cnpj_duplicado`, ... | Estado atual não permite a operação |
+| 413 | `muito_grande` | Corpo ou arquivo acima do limite |
+| 422 | `validacao` | Schema ou regra de domínio violados (`campos`) |
+| 429 | `limite_excedido` | Throttling ou limite do OTP (`Retry-After`) |
+| 500 | `erro_interno` | Qualquer falha inesperada (mensagem genérica) |
 
-## 2. Rotas implementadas
+## 2. Rotas internas (`/interno/*`)
 
-Auditadas (tabela `auditoria`) as escritas marcadas com **[AUD]**.
+Quem pode chamar: **`admin` e `desenvolvedor`** em tudo (docs/06, seção 1.1:
+o desenvolvedor acessa produção, compensado por MFA e auditoria com o
+grupo registrado). Os poucos pontos em que proponho distinguir os papéis
+estão marcados **[DECISÃO]**.
 
-### 2.1 Processos
-
-Resposta: `ProcessoImportacao` completo (com `produtos`, `numerario`,
-`comentarios` e `anexos`).
-
-| Método e rota | Corpo | Notas |
-|---|---|---|
-| `GET /processos` | | Array, do mais novo para o mais antigo |
-| `GET /processos/{id}` | | |
-| `POST /processos` | `{ clienteId, modal }` | Empresa ativa com o papel `cliente`. Número `PI-{n}` pelo contador, na mesma transação. **[AUD]** |
-| `PATCH /processos/{id}` | parcial, lista abaixo | **[AUD]** em `numerarioEnviadoEm`, `numerarioPagoEm`, `numeroDi` |
-| `POST /processos/{id}/status` | `{ status }` | Aceita qualquer `PiStatus`. **[AUD]** |
-
-Campos do `PATCH`: `exportadorId`, `fornecedorFreteId`,
-`fornecedoresCotadosIds` (substitui o conjunto; `[]` limpa),
-`referenciaCliente`, `licencaImportacao`, `tipoCarga`, `modal`, `navio`,
-`origem`, `destino`, `previsaoEmbarque`, `previsaoChegada`, `hblHawb`,
-`conhecimentoEmbarque`, `dataLiberacaoMapa`, `dataChegada`,
-`dataPresencaCarga`, `numerarioEnviadoEm`, `numerarioPagoEm`, `numeroDi`,
-`dataCi`, `dataSiscargo`, `dataIcms`, `canalParametrizacao`,
-`dataEncerramento`.
-
-Exportador e fornecedores precisam ser empresas ativas com o papel certo,
-conferido só no que muda. O fornecedor aceito precisa estar entre os cotados;
-tirar a cotação do aceito o desfaz.
-
-| Método e rota | Corpo | Notas |
-|---|---|---|
-| `POST /processos/{id}/produtos` | `{ nome, quantidade, unidadeMedida }` | |
-| `PATCH /processos/{id}/produtos/{produtoId}` | parcial | |
-| `DELETE /processos/{id}/produtos/{produtoId}` | | Exclusão real |
-| `POST /processos/{id}/comentarios` | `{ texto, visivelNoPortal?, estagio? }` | Padrão não visível. **[AUD]** se já visível |
-| `PATCH /processos/{id}/comentarios/{comentarioId}` | `{ texto?, visivelNoPortal? }` | **[AUD]** ao mudar a visibilidade |
-| `DELETE /processos/{id}/comentarios/{comentarioId}` | | `ativo = false` (continua na resposta) |
-
-### 2.2 Numerário
-
-Máquina de estados em [01-dominio-negocio.md](01-dominio-negocio.md). Resposta:
-o PI completo. Todas **[AUD]**.
-
-| Método e rota | Corpo | Estado exigido |
-|---|---|---|
-| `PUT /processos/{id}/numerario` | `{ invoice, cotacaoMoeda, tributos: [{ descricao, valor }] }` | ausente (cria, `201`) ou `nao_liberado` (substitui) |
-| `DELETE /processos/{id}/numerario` | | `nao_liberado` |
-| `POST .../numerario/liberar` | | `nao_liberado` -> `liberado` |
-| `POST .../numerario/desfazer-liberacao` | | `liberado` -> `nao_liberado` |
-| `POST .../numerario/registrar-pagamento` | `{ numerarioPagoEm? }` | `liberado` -> `pago`; sem data, mantém a existente ou usa hoje |
-| `POST .../numerario/enviar` | | `liberado` ou `pago`; só registra `numerarioEnviadoEm` (hoje, se vazia) |
-
-Os tributos padrão de um numerário novo são montados pelo front, a partir do
-catálogo. `cancelado` não tem rota: o domínio não definiu o gatilho.
-
-### 2.3 Empresas e contatos
-
-Resposta: `Empresa` completa (com os contatos, ativos e inativos). Sem
-`DELETE`.
-
-| Método e rota | Corpo | Notas |
-|---|---|---|
-| `GET /empresas` e `GET /empresas/{id}` | | Ativas e inativas |
-| `POST /empresas` | `{ nomeFantasia, razaoSocial, tiposRelacionamento, estrangeira, cnpj?, taxId?, pais?, site?, telefone?, email?, contatos? }` | Pelo menos um papel. **[AUD]** |
-| `PATCH /empresas/{id}` | parcial, sem `contatos` | `tiposRelacionamento` pode ficar `[]`. **[AUD]** em CNPJ e papéis |
-| `POST /empresas/{id}/inativar` e `/reativar` | | **[AUD]** |
-| `POST /empresas/{id}/contatos` | `{ nome?, telefone?, email? }` | |
-| `PATCH /empresas/{id}/contatos/{contatoId}` | parcial | |
-| `POST /empresas/{id}/contatos/{contatoId}/inativar` e `/reativar` | | |
-
-CNPJ (inclusive o alfanumérico) tem os dígitos conferidos e é único; e-mail
-tem o formato conferido. As duas regras valem só quando o valor muda. CNPJ,
-`taxId` e país são opcionais, mesmo conforme `estrangeira`.
-
-### 2.4 Catálogo, usuários e linhas únicas
-
-| Método e rota | Corpo | Notas |
-|---|---|---|
-| `GET /tributos-catalogo` | | |
-| `POST /tributos-catalogo` | `{ nome, padrao? }` | Nome já cadastrado (sem diferenciar maiúsculas) responde `200`, reativando se preciso |
-| `PATCH /tributos-catalogo/{id}` | `{ padrao? }` | Não renomeia |
-| `POST /tributos-catalogo/{id}/inativar` e `/reativar` | | |
-| `GET /eu` | | O administrador fixo |
-| `GET /usuarios` | | |
-| `POST /usuarios` | `{ nome, email, cargo?, papel? }` | Só o cadastro (não há convite). **[AUD]** |
-| `PATCH /usuarios/{id}` | parcial | **[AUD]** |
-| `POST /usuarios/{id}/inativar` e `/reativar` | | **[AUD]** |
-| `GET /preferencias` | | `PreferenciasSistema` |
-| `PATCH /preferencias` | `{ separadorNumeroPi?, proximoNumeroPi? }` | `proximoNumeroPi` precisa passar do maior PI. **[AUD]** |
-| `GET /empresa-config` | | Sem `logoHorizontalUrl` e `iconeUrl` por enquanto |
-| `PATCH /empresa-config` | parcial; `dadosBancarios` também parcial | **[AUD]** |
-| `GET /configuracao-seguranca` | | |
-| `PATCH /configuracao-seguranca` | parcial dos 6 campos | Limites de `LIMITES_CONFIGURACAO_SEGURANCA`. **[AUD]** |
-| `POST /configuracao-seguranca/restaurar-padrao` | | **[AUD]** |
-
-### 2.5 Mapa Context -> rota
-
-| Função do Context | Rota |
-|---|---|
-| `criarProcesso` / `atualizarProcesso` / `alterarStatus` | `POST`, `PATCH /processos`, `POST .../status` |
-| `atualizarProcesso({ numerario })` | rotas de `.../numerario` |
-| `alternarFornecedorCotado` / `definirFornecedorAceito` | `PATCH` com `fornecedoresCotadosIds` / `fornecedorFreteId` |
-| `adicionarProduto` / `atualizarProduto` / `removerProduto` | `.../produtos` |
-| `adicionarComentario` / `atualizarComentario` / `inativarComentario` | `.../comentarios` |
-| `adicionarAnexos` / `atualizarAnexo` / `removerAnexo` | etapa 3 |
-| `criarEmpresa` / `atualizarEmpresa` / `alternarAtivoEmpresa` | `/empresas` |
-| `adicionarContato` / `atualizarContato` / `inativarContato` | `.../contatos` |
-| `TributosCatalogoContext` (3 funções, por nome) | `/tributos-catalogo` (por `id`) |
-| `criarUsuario` / `atualizarUsuario` / `alternarAtivoUsuario` | `/usuarios` |
-| `atualizarPreferencias` | `PATCH /preferencias` |
-| `atualizarEmpresa` (`EmpresaConfigContext`) | `PATCH /empresa-config` |
-| `atualizarConfiguracao` / `restaurarPadrao` | `/configuracao-seguranca` |
-
-## 3. Para depois
-
-- **Etapa 3:** anexos e imagens da empresa (tabelas abaixo, proposta).
-- **Com servidor:** autenticação, papéis, portal e link por PI (seções 4 a 6),
-  envio de e-mail e convite de usuário.
-- Sem prazo: versão esperada no `PATCH` (`409 conflito_versao`),
-  `Idempotency-Key`, paginação e filtros, consulta da auditoria e PDF do
-  numerário.
-
-**Anexos** (exclusão real). O arquivo vai para o disco do servidor, sempre
-pela API.
-
-| Método e rota | Corpo | Resposta |
-|---|---|---|
-| `POST /processos/{id}/anexos` | `multipart/form-data` com o arquivo | `201` + `Anexo` |
-| `PATCH /processos/{id}/anexos/{anexoId}` | `{ nomeArquivo?, visivelNoPortal? }` | `Anexo` **[AUD]** ao mudar visibilidade |
-| `DELETE /processos/{id}/anexos/{anexoId}` | | `204` (apaga linha e arquivo) **[AUD]** |
-| `GET /processos/{id}/anexos/{anexoId}/download` | | os bytes |
-
-- Limite de 25 MB e allowlist de tipos, conferindo o conteúdo do arquivo.
-  Excedido ou tipo recusado: `422`.
-- Download com `Content-Disposition: attachment` para tipos que não sejam
-  imagem.
-- `Anexo.url` do domínio (object URL local) **deixa de existir**: a tela usa a
-  rota de download. `enviadoEm` e `tamanhoBytes` vêm do servidor.
-
-**Link do PI** (lado interno do fluxo de docs/06, seção 2.4). O link é uma
-credencial: quem o tem chega à etapa do OTP.
-
-| Método e rota | Resposta | Notas |
-|---|---|---|
-| `POST /processos/{id}/link` | `201` `{ url, geradoEm }` | Gera o JWT `{ processoId, ver }` e devolve a URL já com o token no **fragmento** (`https://portal.../p/{...}#t=<jwt>`). A URL só é devolvida **nesta resposta**; não é armazenada. `422` se a empresa ou todos os contatos estiverem inativos/sem e-mail ("link inutilizável", aviso na UI). **[AUD]** |
-| `POST /processos/{id}/link/revogar` | `204` | Incrementa `link_token_version`: invalida todos os links já emitidos do PI e as sessões abertas por eles. **[AUD]** |
-| `GET /processos/{id}/link/acessos` | `{ itens: [{ em, ipTruncado }] }` | Lê `link_acessos` (retenção de 90 dias). |
-
-## 4. Autenticação e sessão (com servidor)
+### 2.1 Autenticação e sessão
 
 | Método e rota | Resposta | Notas |
 |---|---|---|
@@ -265,7 +148,158 @@ Etapa do segundo fator vencida: o front espera o código
   chegar ao front: `?error=...`. **O log de acesso do Caddy não pode gravar o
   parâmetro `token`.**
 
-## 5. Rotas do portal (`/portal/*`)
+### 2.2 Processos (`ProcessoImportacao`)
+
+O detalhe devolve a entidade completa; a lista devolve um **resumo**.
+**[DECISÃO]** `ProcessoResumo` = `ProcessoImportacao` sem `comentarios` e
+`anexos` (o drawer busca o detalhe ao abrir). Mantém a lista leve; BI e
+Boas-vindas só usam campos do resumo.
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `GET /interno/processos` | query: `status`, `clienteId`, `busca`, `limite` (padrão 100, máx. 200), `cursor` | `{ itens: ProcessoResumo[], proximoCursor?: string }` | `busca` aceita número com ou sem hífen (`PI-123`, `pi123`, `123`), mesma regra de `normalizarNumeroPi()`. Ordenação fixa: `criadoEm` desc, `id`. |
+| `GET /interno/processos/{id}` | | `ProcessoImportacao` | `404` se não existe. |
+| `POST /interno/processos` | `{ clienteId, modal }` | `201` + `ProcessoImportacao` | O servidor gera `id`, `numero` (`PI-{n}` por contador), `status: "aberto"`, datas. `clienteId` precisa ser empresa **ativa** com relacionamento `cliente`, senão `422`. **[AUD]** |
+| `PATCH /interno/processos/{id}` | Parcial, campos abaixo | `ProcessoImportacao` | Ver lista aceita. `atualizadoEm` opcional (versão esperada). **[AUD]** quando mexe em datas de numerário e `numeroDi`. |
+| `POST /interno/processos/{id}/status` | `{ status }` | `ProcessoImportacao` | Transição de estágio. **[DECISÃO]** fica fora do `PATCH` por ser o evento mais auditado e o ponto onde regras de "campo obrigatório por status" vão morar. Hoje aceita qualquer `PiStatus` (como o front). **[AUD]** |
+
+**Campos aceitos no `PATCH`** (nada além disto): `exportadorId`,
+`fornecedorFreteId`, `fornecedoresCotadosIds` (substitui o conjunto inteiro),
+`referenciaCliente`, `licencaImportacao`, `tipoCarga`, `modal`, `navio`,
+`origem`, `destino`, `previsaoEmbarque`, `previsaoChegada`, `hblHawb`,
+`conhecimentoEmbarque`, `dataLiberacaoMapa`, `dataChegada`,
+`dataPresencaCarga`, `numerarioEnviadoEm`, `numerarioPagoEm`, `numeroDi`,
+`dataCi`, `dataSiscargo`, `dataIcms`, `canalParametrizacao`,
+`dataEncerramento`. Campo `null` limpa um opcional. Fora da lista, de
+propósito: `id`, `numero`, `status` (rota própria), `clienteId` **[DECISÃO]**
+(trocar o cliente de um PI existente muda quem o vê no portal; se for
+necessário, vira ação explícita e auditada), `produtos`, `numerario`,
+`comentarios`, `anexos` (têm rotas próprias), `criadoEm`, `atualizadoEm`.
+`fornecedorFreteId` e `exportadorId` precisam apontar para empresa ativa com o
+relacionamento certo.
+
+**Produtos** (exclusão real):
+
+| Método e rota | Corpo | Resposta |
+|---|---|---|
+| `POST /interno/processos/{id}/produtos` | `{ nome, quantidade, unidadeMedida }` | `201` + `Produto` |
+| `PATCH /interno/processos/{id}/produtos/{produtoId}` | parcial dos mesmos campos | `Produto` |
+| `DELETE /interno/processos/{id}/produtos/{produtoId}` | | `204` |
+
+**Numerário** (1:1 com o PI, sem `id` próprio; máquina de estados em
+[01-dominio-negocio.md](01-dominio-negocio.md)). Edição só em
+`nao_liberado`; fora disso `409 transicao_invalida`.
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `PUT /interno/processos/{id}/numerario` | `{ invoice, cotacaoMoeda, tributos: [{ descricao, valor }] }` | `Numerario` | Cria (`nao_liberado`) ou substitui o rascunho. Os itens são substituídos como lista; valores `>= 0`. Só com status `nao_liberado` (ou sem numerário). **[AUD]** |
+| `DELETE /interno/processos/{id}/numerario` | | `204` | Só em `nao_liberado`. Exclusão real do numerário e dos itens. **[AUD]** |
+| `POST /interno/processos/{id}/numerario/liberar` | | `Numerario` | `nao_liberado` -> `liberado`. **[AUD]** |
+| `POST /interno/processos/{id}/numerario/desfazer-liberacao` | | `Numerario` | `liberado` -> `nao_liberado`. **[AUD]** |
+| `POST /interno/processos/{id}/numerario/registrar-pagamento` | `{ numerarioPagoEm? }` | `ProcessoImportacao` | `liberado` -> `pago`; preenche `numerarioPagoEm` com a data de hoje se vazia. **[AUD]** |
+| `POST /interno/processos/{id}/numerario/enviar` | | `ProcessoImportacao` | Fase 1: só registra `numerarioEnviadoEm` (hoje se vazia). O envio de e-mail e o PDF entram depois, sem mudar a rota. Estados `liberado` e `pago`. |
+
+`cancelado` não tem rota: o domínio ainda não definiu o gatilho (doc 01).
+**[DECISÃO]** não inventar `POST .../cancelar` até haver regra.
+
+**Comentários** (soft delete). O comentário vem dentro do detalhe do PI.
+`autor` e `usuarioId` **saem da sessão**, não do corpo.
+
+| Método e rota | Corpo | Resposta |
+|---|---|---|
+| `POST /interno/processos/{id}/comentarios` | `{ texto, visivelNoPortal?, estagio? }` | `201` + `Comentario` |
+| `PATCH /interno/processos/{id}/comentarios/{comentarioId}` | `{ texto?, visivelNoPortal? }` | `Comentario` |
+| `DELETE /interno/processos/{id}/comentarios/{comentarioId}` | | `204` (`ativo = false`) |
+
+`visivelNoPortal` padrão `false`. Mudar visibilidade é **[AUD]**.
+**[DECISÃO]** qualquer usuário interno edita/inativa qualquer comentário (uma
+pessoa só); se quiser restringir ao autor, é uma regra no handler.
+
+**Anexos** (exclusão real). O arquivo vai para o disco do servidor, sempre
+pela API.
+
+| Método e rota | Corpo | Resposta |
+|---|---|---|
+| `POST /interno/processos/{id}/anexos` | `multipart/form-data` com o arquivo | `201` + `Anexo` |
+| `PATCH /interno/processos/{id}/anexos/{anexoId}` | `{ nomeArquivo?, visivelNoPortal? }` | `Anexo` **[AUD]** ao mudar visibilidade |
+| `DELETE /interno/processos/{id}/anexos/{anexoId}` | | `204` (apaga linha e arquivo) **[AUD]** |
+| `GET /interno/processos/{id}/anexos/{anexoId}/download` | | os bytes |
+
+- Limite de 25 MB e allowlist de tipos, conferindo o conteúdo do arquivo.
+  Excedido ou tipo recusado: `422`.
+- Download com `Content-Disposition: attachment` para tipos que não sejam
+  imagem.
+- `Anexo.url` do domínio (object URL local) **deixa de existir**: a tela usa a
+  rota de download. `enviadoEm` e `tamanhoBytes` vêm do servidor.
+
+**Link do PI** (lado interno do fluxo de docs/06, seção 2.4). O link é uma
+credencial: quem o tem chega à etapa do OTP.
+
+| Método e rota | Resposta | Notas |
+|---|---|---|
+| `POST /interno/processos/{id}/link` | `201` `{ url, geradoEm }` | Gera o JWT `{ processoId, ver }` e devolve a URL já com o token no **fragmento** (`https://portal.../p/{...}#t=<jwt>`). A URL só é devolvida **nesta resposta**; não é armazenada. `422` se a empresa ou todos os contatos estiverem inativos/sem e-mail ("link inutilizável", aviso na UI). **[AUD]** |
+| `POST /interno/processos/{id}/link/revogar` | `204` | Incrementa `link_token_version`: invalida todos os links já emitidos do PI e as sessões abertas por eles. **[AUD]** |
+| `GET /interno/processos/{id}/link/acessos` | `{ itens: [{ em, ipTruncado }] }` | Lê `link_acessos` (retenção de 90 dias). |
+
+### 2.3 Empresas e contatos (`Empresa`, `ContatoEmpresa`)
+
+Soft delete em ambos. Não há `DELETE`.
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `GET /interno/empresas` | query: `tipo` (relacionamento), `ativo` (`true`/`false`/`todos`, padrão `true`), `busca` | `Empresa[]` (com `contatos`) | Volume pequeno: sem paginação. **[DECISÃO]** devolve ativos e inativos de contatos dentro da empresa; a tela filtra. |
+| `GET /interno/empresas/{id}` | | `Empresa` | |
+| `POST /interno/empresas` | `{ nomeFantasia, razaoSocial, tiposRelacionamento[], estrangeira, cnpj?, taxId?, pais?, site?, telefone?, email?, contatos?: [{ nome, telefone?, email? }] }` | `201` + `Empresa` | Brasileira exige `cnpj` válido; estrangeira exige `taxId` e `pais`. `409 cnpj_duplicado` se já existe **[DECISÃO]** (unicidade do CNPJ; confirmar com o `especialista-banco`). **[AUD]** |
+| `PATCH /interno/empresas/{id}` | parcial: `nomeFantasia`, `razaoSocial`, `tiposRelacionamento`, `estrangeira`, `cnpj`, `taxId`, `pais`, `site`, `telefone`, `email` | `Empresa` | `contatos` não entra aqui. **[AUD]** quando muda `tiposRelacionamento` ou CNPJ. |
+| `POST /interno/empresas/{id}/inativar` / `reativar` | | `Empresa` | **[DECISÃO]** inativar empresa com PI aberto é permitido (soft delete não quebra referência), mas o portal e os links dela passam a negar acesso na hora (docs/06, 2.4). A UI deve avisar. **[AUD]** |
+| `POST /interno/empresas/{id}/contatos` | `{ nome, telefone?, email? }` | `201` + `ContatoEmpresa` | |
+| `PATCH /interno/empresas/{id}/contatos/{contatoId}` | parcial dos mesmos campos | `ContatoEmpresa` | Mudar o e-mail de um contato invalida OTPs em andamento dele. |
+| `POST /interno/empresas/{id}/contatos/{contatoId}/inativar` / `reativar` | | `ContatoEmpresa` | Invalida OTPs em andamento. |
+
+### 2.4 Catálogo de tributos (`TributoCatalogo`)
+
+O catálogo é identificado por `TributoCatalogo.id`.
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `GET /interno/tributos-catalogo` | query: `ativo` | `TributoCatalogo[]` | |
+| `POST /interno/tributos-catalogo` | `{ nome, padrao? }` | `201` + `TributoCatalogo` | Nome único sem diferenciar maiúsculas; se existir **inativo**, reativa e devolve `200` (mesmo comportamento de `adicionarTributoCatalogo`); se ativo, `200` sem alterar. |
+| `PATCH /interno/tributos-catalogo/{id}` | `{ padrao? }` | `TributoCatalogo` | Renomear fica fora (o nome identifica o item nas telas). |
+| `POST /interno/tributos-catalogo/{id}/inativar` / `reativar` | | `TributoCatalogo` | Soft delete; numerários que já usam o item não mudam. |
+
+### 2.5 Usuários (`Usuario`)
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `GET /interno/usuarios` | query: `ativo` | `Usuario[]` | Nunca devolve `auth_id` nem dado de autenticação. |
+| `POST /interno/usuarios` | `{ nome, email, cargo?, papel }` | `201` + `Usuario` | Convite: cria a conta de acesso e a linha em `usuarios`, e envia o e-mail de convite. Auto-cadastro continua desligado. **[AUD]** |
+| `PATCH /interno/usuarios/{id}` | `{ nome?, cargo?, papel? }` | `Usuario` | `email` imutável **[DECISÃO]** (é o login; trocar exige fluxo próprio). **[AUD]** |
+| `POST /interno/usuarios/{id}/inativar` / `reativar` | | `Usuario` | `ativo = false` **e** apaga as sessões. `409` ao inativar a si mesmo ou o **último admin ativo** (evita ficar sem acesso, ver break-glass em docs/06, 2.1). **[AUD]** |
+
+**[DECISÃO]** só `admin` cria usuário ou altera `papel` (escalonamento de
+privilégio: se o desenvolvedor pudesse promover alguém a `admin`, o papel
+deixaria de ser um limite). Leitura da lista e as demais rotas valem para os
+dois papéis. É a única diferença entre `admin` e `desenvolvedor` que proponho;
+se o desenvolvedor deve poder tudo, basta remover a restrição no handler.
+
+### 2.6 Preferências, empresa e segurança (singletons)
+
+| Método e rota | Corpo | Resposta | Notas |
+|---|---|---|---|
+| `GET /interno/preferencias` | | `PreferenciasSistema` | |
+| `PUT /interno/preferencias` | `{ separadorNumeroPi?, proximoNumeroPi? }` | `PreferenciasSistema` | `separadorNumeroPi` só afeta exibição; o `numero` guardado é sempre `PI-{n}`. `proximoNumeroPi` menor que o maior PI + 1: `422`. |
+| `GET /interno/empresa-config` | | `EmpresaConfig` | `logoHorizontalUrl` e `iconeUrl` são rotas da API que servem a imagem. |
+| `PATCH /interno/empresa-config` | parcial: `nome`, `razaoSocial`, `cnpj`, `responsavel`, `endereco`, `email`, `telefone`, `dadosBancarios: { banco, agencia, conta, pix }` | `EmpresaConfig` | **[AUD]**: dados bancários são o dado mais sensível exposto ao portal; grava valor anterior e novo. `logoHorizontalUrl`/`iconeUrl` não entram aqui. |
+| `POST /interno/empresa-config/imagens/{logo\|icone}` | `multipart/form-data` com a imagem | `EmpresaConfig` | Só PNG, JPG ou WebP (SVG rejeitado, docs/06). |
+| `DELETE /interno/empresa-config/imagens/{logo\|icone}` | | `EmpresaConfig` | |
+| `GET /interno/configuracao-seguranca` | | `ConfiguracaoSeguranca` | |
+| `PATCH /interno/configuracao-seguranca` | parcial dos 6 campos numéricos | `ConfiguracaoSeguranca` | O servidor valida cada valor contra `LIMITES_CONFIGURACAO_SEGURANCA` (fixos no código). Fora do limite: `422` com `campos`. `atualizadoEm`/`atualizadoPor` saem do servidor. **[AUD]** valor anterior e novo. |
+| `POST /interno/configuracao-seguranca/restaurar-padrao` | | `ConfiguracaoSeguranca` | **[AUD]** |
+
+`logoHorizontalUrl`/`iconeUrl` são caminhos de rotas da API que servem a
+imagem.
+
+## 3. Rotas do portal (`/portal/*`)
 
 Sessão do portal (TOTP obrigatório). Somente leitura. O `empresa_id` vem de
 `portal_usuarios` por `auth_id`; a API checa `ativo` da conta **e** da
@@ -284,7 +318,7 @@ nao_encontrado` (nunca `403`), com o mesmo corpo nos dois casos.
 | `GET /portal/processos/{id}/anexos/{anexoId}/download` | os bytes | Só anexo com `visivelNoPortal`; senão `404`. |
 | `GET /portal/processos/{id}/pagamento` | `DadosPagamentoPortal` | Dados bancários e PIX. **[DECISÃO]** só no estágio "Pagamento Disponível", que defino como **numerário em `liberado`** (aguardando pagamento); fora disso `404`. Confirmar a definição de "Pagamento Disponível" (docs/01 só cita o nome). |
 
-### 5.1 DTO do portal (allowlist)
+### 3.1 DTO do portal (allowlist)
 
 O portal **nunca** devolve `ProcessoImportacao`. Os tipos abaixo são os únicos
 formatos de saída (espelham as colunas das views `portal.*`). **[DECISÃO]**
@@ -357,7 +391,7 @@ cotações, honorários e margens (se vierem a existir), comentários privados
 `Usuario`, `Contato` e `portal_usuarios`. Comentário e anexo são filtrados
 **no servidor** (padrão oculto).
 
-## 6. Rotas do link por PI (`/link/*`)
+## 4. Rotas do link por PI (`/link/*`)
 
 Fluxo de docs/06, seção 2.4. Dois tokens, dois `typ`, que a API exige
 por rota:
@@ -387,5 +421,41 @@ No front, essas chamadas usam `api.get(..., { token })`: o token é explícito
 (lido do fragmento e depois da sessão em memória) e um `401` **não** encerra a
 sessão interna. A sessão do OTP fica em memória, nunca em `localStorage`.
 
-**Contas do portal** (`portal_usuarios`): convidar e inativar o contato da
-empresa precisa de rotas internas e de um tipo em `domain.ts`.
+## 5. Fora deste contrato
+
+- **Contas do portal** (`portal_usuarios`): convidar/inativar o contato da
+  empresa precisa de rotas internas
+  (algo como `/interno/empresas/{id}/portal-usuarios`) e **[DOMÍNIO]** de um
+  tipo em `domain.ts`, que hoje não existe. Fica para quando o portal entrar.
+- **Auditoria**: a tela de logs do PI (hoje placeholder) leria a tabela
+  `auditoria` (`GET /interno/processos/{id}/auditoria`), sem tipo em
+  `domain.ts` ainda.
+- **Geração do PDF do numerário** e envio real de e-mail: o contrato só
+  reserva `numerario/enviar`. Rotas de PDF virão com a geração.
+- **BI e Boas-vindas**: hoje calculam no front a partir da lista de
+  processos. **[DECISÃO]** manter assim no lote 2 (com o resumo em mãos);
+  endpoints agregados (`/interno/indicadores`) só se a lista ficar grande.
+
+## 6. Mapa Contexto -> rotas (para o lote 2)
+
+| Função do Context | Rota |
+|---|---|
+| `criarProcesso` | `POST /interno/processos` |
+| `atualizarProcesso` | `PATCH /interno/processos/{id}` (e as rotas de numerário) |
+| `alterarStatus` | `POST /interno/processos/{id}/status` |
+| `adicionarComentario` / `atualizarComentario` / `inativarComentario` | `.../comentarios` |
+| `adicionarAnexos` / `atualizarAnexo` / `removerAnexo` | `.../anexos` |
+| `alternarFornecedorCotado` / `definirFornecedorAceito` | `PATCH` com `fornecedoresCotadosIds` / `fornecedorFreteId` |
+| `adicionarProduto` / `atualizarProduto` / `removerProduto` | `.../produtos` |
+| `criarEmpresa` / `atualizarEmpresa` / `alternarAtivoEmpresa` | `/interno/empresas` |
+| `adicionarContato` / `atualizarContato` / `inativarContato` | `.../contatos` |
+| `TributosCatalogoContext` (3 funções) | `/interno/tributos-catalogo` |
+| `UsuariosContext` | `/interno/usuarios` |
+| `PreferenciasContext` | `/interno/preferencias` |
+| `EmpresaConfigContext` | `/interno/empresa-config` |
+| `ConfiguracaoSegurancaContext` | `/interno/configuracao-seguranca` |
+
+Os Contexts hoje têm mutações **síncronas** (`setState`). Com a API viram
+assíncronas, com estado de carregamento/erro por operação; essa mudança de
+assinatura é o principal custo do lote 2 e vale um desenho próprio (atualização
+otimista ou aguardar a resposta).

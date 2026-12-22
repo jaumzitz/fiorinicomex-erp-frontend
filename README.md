@@ -11,13 +11,12 @@ Carregamento → Encerramento`.
 ## Estado atual
 
 **Fase 1 — front-end sobre dados mockados.** Todo o estado vive em React
-Context inicializado a partir de `src/data/mock-data.ts`; as telas ainda não
-gravam em banco, e um reload descarta as alterações da sessão.
+Context inicializado a partir de `src/data/mock-data.ts`; não existe back-end,
+banco nem autenticação, e um reload descarta as alterações da sessão.
 
-A implantação começa **local**, num computador Windows (programa Node +
-SQLite, ver [`docs/09-implantacao-local.md`](docs/09-implantacao-local.md)). A
-base do programa está em `server/` (sem CRUD ainda). O
-[VPS](docs/08-implantacao-vps.md) ficou adiado.
+A Fase 2 (VPS Hostinger: Caddy + API Node + PostgreSQL, ver
+[`docs/08-implantacao-vps.md`](docs/08-implantacao-vps.md))
+é o próximo passo e já tem documentação preparatória em [`docs/`](docs/).
 
 ## Rodando
 
@@ -27,11 +26,6 @@ npm run dev     # http://localhost:5173
 npm run build   # tsc -b && vite build
 npm run lint    # oxlint
 ```
-
-Programa local (serve o front e grava em SQLite): `npm run build:local` e, em
-`server/`, `npm install && npm run build && npm start`
-(`http://127.0.0.1:4780`). Detalhes, variáveis e restauração em
-[`docs/09-implantacao-local.md`](docs/09-implantacao-local.md).
 
 Não há testes automatizados. A verificação padrão é `npm run build` (ou
 `npx tsc -b --noEmit`), `npm run lint` e abrir a tela no navegador.

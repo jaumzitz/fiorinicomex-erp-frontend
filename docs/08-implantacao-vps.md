@@ -1,8 +1,5 @@
 # Implantação em VPS Hostinger (Fase 2)
 
-> **Adiado em 2026-12-22:** o sistema começa local, ver
-> [09-implantacao-local.md](09-implantacao-local.md).
-
 **Decidido em 2026-12-21:** a AWS foi descartada por custo. O ERP, o portal, a
 API e o banco rodam em **um VPS na Hostinger**, plano **KVM 2** (decidido
 2026-12-21). Os demais detalhes são proposta; nada está contratado nem

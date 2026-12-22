@@ -123,10 +123,8 @@ listagem (tabela no desktop, cards no mobile), criação, edição e
 inativar/ativar — mesmo padrão de `EmpresasCadastradasContext`.
 
 **Isso ainda não é autenticação.** A sessão do front é um mock
-(`src/lib/auth/`) e, na etapa local, o login fica desligado: há um usuário
-administrador fixo, criado pela migração de dados iniciais
-([09-implantacao-local.md](09-implantacao-local.md)). `usuarios.auth_id` fica
-vazio até existir login de verdade.
+(`src/lib/auth/`) que ainda não valida senha. `usuarios.auth_id` fica vazio até existir
+login de verdade.
 
 ## `ProcessoImportacao` (o PI — entidade central)
 
@@ -194,7 +192,7 @@ entidade com identidade própria para comportar quantidade e edição in-place.
 
 | Campo | Tipo | Observação |
 |---|---|---|
-| `id` | string (uuid) | hoje gerado no front (`crypto.randomUUID()`); com o programa local, gerado por ele — o banco não tem default |
+| `id` | string (uuid) | hoje gerado no front (`crypto.randomUUID()`); com a API, passa a ser gerado pelo servidor |
 | `nome` | string | texto livre, pode estar vazio enquanto a linha acabou de ser criada |
 | `quantidade` | number | número solto, a unidade é o campo separado abaixo |
 | `unidadeMedida` | `UnidadeMedida` (`'kg'` \| `'unidade'` \| `'caixa'` \| `'tonelada'` \| `'litro'` \| `'m3'`) | implementado 2026-09-27, default `'unidade'`. Espelha `processo_produtos.unidade_medida` no schema |
@@ -274,6 +272,6 @@ exclusão precisa remover também o arquivo em disco.
 
 ## Como fica no banco
 
-Dinheiro, câmbio e quantidade são `number` aqui e inteiros escalados no SQLite;
+Dinheiro, câmbio e quantidade são `number` aqui e `numeric` no Postgres;
 `criadoEm`, `atualizadoEm` e `enviadoEm` são datas aqui e instantes UTC lá.
 Ver [04-schema-banco.md](04-schema-banco.md).
