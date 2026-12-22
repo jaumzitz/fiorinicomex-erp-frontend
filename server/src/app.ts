@@ -2,13 +2,20 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import fastifyStatic from '@fastify/static'
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply } from 'fastify'
+import type { Kysely } from 'kysely'
+import { ErroApi } from './api/erros.js'
+import { registrarRotasInternas } from './api/rotas.js'
 import type { EstadoBackup } from './backup/agendador.js'
+import type { Banco } from './banco/tabelas.js'
 
 export const HOST = '127.0.0.1'
 
 export interface OpcoesApp {
   porta: number
   dirFront: string
+  db: Kysely<Banco>
+  /** Origens aceitas além do próprio programa (o Vite, em desenvolvimento). */
+  origensExtras?: string[]
   bancoResponde: () => Promise<boolean>
   estadoBackup: () => EstadoBackup
 }
@@ -39,7 +46,10 @@ export async function criarApp(opcoes: OpcoesApp): Promise<FastifyInstance> {
   // (um domínio externo apontado para 127.0.0.1); `Origin` e `Sec-Fetch-Site`
   // barram páginas de terceiros abertas no mesmo navegador.
   const hosts = new Set([`${HOST}:${opcoes.porta}`, `localhost:${opcoes.porta}`])
-  const origens = new Set([...hosts].map((host) => `http://${host}`))
+  const origens = new Set([
+    ...[...hosts].map((host) => `http://${host}`),
+    ...(opcoes.origensExtras ?? []),
+  ])
 
   app.addHook('onRequest', async (req, reply) => {
     reply.headers({
@@ -63,7 +73,12 @@ export async function criarApp(opcoes: OpcoesApp): Promise<FastifyInstance> {
     }
   })
 
-  app.setErrorHandler((falha: FastifyError, req, reply) => {
+  app.setErrorHandler((falha: FastifyError | ErroApi, req, reply) => {
+    if (falha instanceof ErroApi) {
+      // Só o código: nada do que foi enviado vai para o log.
+      req.log.warn({ req, codigo: falha.codigo, status: falha.statusCode }, 'requisição recusada')
+      return reply.code(falha.statusCode).send(falha.corpo())
+    }
     const status =
       falha.statusCode && falha.statusCode >= 400 && falha.statusCode < 500 ? falha.statusCode : 500
     if (status === 500) {
@@ -72,8 +87,11 @@ export async function criarApp(opcoes: OpcoesApp): Promise<FastifyInstance> {
     }
     // A mensagem de um 4xx pode repetir o que foi enviado: não vai para o log.
     req.log.warn({ req, codigo: falha.code, status }, 'requisição recusada')
-    return reply.code(status).send(erro('requisicao_invalida', 'Requisição inválida.'))
+    const codigo = status === 413 ? 'muito_grande' : 'requisicao_invalida'
+    return reply.code(status).send(erro(codigo, 'Requisição inválida.'))
   })
+
+  await registrarRotasInternas(app, opcoes.db)
 
   app.get('/api/saude', async (_req, reply) => {
     const bancoOk = await opcoes.bancoResponde()

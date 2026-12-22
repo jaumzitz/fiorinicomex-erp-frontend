@@ -121,7 +121,7 @@ contexto só conhece essa interface.
   código e segredo TOTP não vão para log, URL nem `localStorage`.
 - **`provedor-api`**: login real contra a API (Better Auth). A API ainda não
   existe, então **os caminhos não foram conferidos**
-  ([07-contrato-api.md](07-contrato-api.md), seção 2.1).
+  ([07-contrato-api.md](07-contrato-api.md), seção 4).
 - **`provedor-mock`**: aceita qualquer senha de usuário **ativo** do seed e
   qualquer código de 6 dígitos, com aviso de simulação nas telas. Para
   exercitar as telas em `mock-login`: `dev@fiorinicomex.com.br` faz o primeiro

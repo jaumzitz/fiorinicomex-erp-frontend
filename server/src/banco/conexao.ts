@@ -1,8 +1,6 @@
 import Database from 'better-sqlite3'
 import { Kysely, SqliteDialect } from 'kysely'
-
-/** Tabelas do banco para o Kysely. Os tipos entram junto com o CRUD. */
-export type Banco = Record<string, never>
+import type { Banco } from './tabelas.js'
 
 export function abrirSqlite(arquivo: string): Database.Database {
   const sqlite = new Database(arquivo)

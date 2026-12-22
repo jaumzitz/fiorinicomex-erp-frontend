@@ -79,8 +79,15 @@ npm start                # http://127.0.0.1:4780
 - `npm run build` (o normal) sobrescreve `dist/` com a versão que pede login.
   Depois dele, rode `npm run build:local` de novo; o programa avisa no log.
 - Desenvolvimento do programa: `npm run dev` em `server/`, com dados em
-  `C:\Netuno\dados-dev` e backups em `C:\Netuno\backups-dev`. O Vite ainda não
-  encaminha `/api` (entra na etapa 2).
+  `C:\Netuno\dados-dev` e backups em `C:\Netuno\backups-dev`. Com o programa
+  instalado aberto, use outra porta (`NETUNO_PORTA`). O Vite ainda não encaminha
+  `/api` (entra na etapa 2B; o proxy precisa de `changeOrigin: true`).
+- A API fica em `/api/interno/*` ([07](07-contrato-api.md)); o front ainda não a
+  usa.
+- `npm run seed:demo`: carrega os dados de `src/data/mock-data.ts` (sem anexos)
+  no banco de desenvolvimento. Recusa a pasta real e banco que já tenha
+  processos ou empresas.
+- `npm test` (pasta temporária) e `npm run typecheck`.
 - `GET /api/saude` mostra o estado do programa e do backup
   (`ok`, `pendente` ou `falhou`, com a data do último).
 

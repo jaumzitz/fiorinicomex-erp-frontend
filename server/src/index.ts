@@ -48,6 +48,9 @@ async function iniciar(): Promise<void> {
   const app = await criarApp({
     porta: config.porta,
     dirFront: DIR_FRONT,
+    db,
+    // O Vite encaminha `/api` para cá só no desenvolvimento (dados de teste).
+    origensExtras: config.dev ? ['http://localhost:5173', 'http://127.0.0.1:5173'] : [],
     bancoResponde: async () => {
       try {
         await sql`select 1`.execute(db)
