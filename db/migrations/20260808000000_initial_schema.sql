@@ -77,18 +77,16 @@ create table contatos_empresa (
 create index contatos_empresa_empresa_id_idx on contatos_empresa(empresa_id);
 
 -- ============================================================
--- Portal do cliente — contas de acesso (2026-09-27, arquitetura AWS).
--- Mapeia uma identidade do Cognito User Pool "portal do cliente" (e-mail +
--- senha) para uma Empresa. N:1: uma empresa pode ter várias contas (pessoas
--- diferentes da mesma empresa). O acesso por token/link a um PI específico
--- (o outro mecanismo do portal) não usa conta nenhuma, então não aparece
--- aqui — ver docs/05-implantacao-aws.md.
+-- Portal do cliente — contas de acesso.
+-- Liga uma conta de autenticação do portal (`auth_id`, tabelas do Better Auth)
+-- a uma Empresa. N:1: uma empresa pode ter várias contas. O acesso por link a
+-- um PI não usa conta, então não aparece aqui — ver docs/06-seguranca.md.
 -- ============================================================
 
 create table portal_usuarios (
   id uuid primary key default gen_random_uuid(),
   empresa_id uuid not null references empresas(id) on delete cascade,
-  cognito_sub text not null unique,
+  auth_id text not null unique,
   email text not null,
   ativo boolean not null default true,
   criado_em timestamptz not null default now()
@@ -127,11 +125,7 @@ create unique index empresa_config_singleton_idx on empresa_config((true));
 
 -- ============================================================
 -- Usuários — perfil de app.
--- Auth/login (2026-09-27): provedor ainda não decidido (hospedagem
--- migrou de Supabase para AWS — RDS + S3). `id` não referencia mais
--- auth.users; ao decidir o mecanismo de autenticação (Cognito, custom,
--- etc.), reavaliar se `usuarios.id` deve virar FK para a tabela/serviço
--- de identidade correspondente.
+-- Auth/login: ver docs/08-implantacao-vps.md (Better Auth, dentro da API).
 -- ============================================================
 
 create table usuarios (
@@ -238,7 +232,7 @@ create table processos (
   canal_parametrizacao canal_parametrizacao,
 
   -- Portal do cliente (2026-09-27): revogação do link/token de acesso a
-  -- este PI sem conta (ver docs/05-implantacao-aws.md). Incrementar
+  -- este PI sem conta (ver docs/06-seguranca.md). Incrementar
   -- invalida de uma vez todos os tokens já emitidos — sem blacklist. O
   -- token também expira sozinho 30 dias após data_encerramento ou o
   -- status virar 'cancelado'; isso é avaliado a cada request contra os
@@ -369,7 +363,7 @@ create table anexos (
   tamanho_bytes bigint not null,
   enviado_em timestamptz not null default now(),
   visivel_no_portal boolean not null default false,
-  -- key do objeto no bucket S3 (substitui a object URL local usada no
+  -- caminho do arquivo no volume do servidor (substitui a object URL local usada no
   -- front-end mockado)
   storage_path text
 );

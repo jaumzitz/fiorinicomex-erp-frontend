@@ -15,7 +15,7 @@ Você cuida do modelo de dados do **Netuno ERP**. Leia `docs/01-dominio-negocio.
 - Datas são `YYYY-MM-DD`.
 - Soft delete via `ativo` para empresas, contatos, comentários, usuários e catálogo de tributos. Exclusão real só para produtos, anexos e itens de tributo.
 - `processo.numero` é sempre `"PI-{n}"`; o separador é só de exibição.
-- Banco alvo: Aurora Serverless v2 (Postgres) na AWS (`docs/05-implantacao-aws.md`).
+- Banco alvo: SQLite, num programa local no Windows (`docs/09-implantacao-local.md`).
 - Migrações novas ficam em `db/migrations/` com numeração sequencial. Nunca edite uma migração já aplicada: crie outra.
 
 ## Ao terminar

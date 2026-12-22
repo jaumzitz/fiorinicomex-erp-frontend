@@ -14,7 +14,7 @@ processos de importação dos clientes, mais um **portal do cliente** (somente
 leitura, ainda não implementado) para os clientes acompanharem o andamento —
 autenticado por e-mail+senha (conta, vê todos os PIs da empresa) ou por um
 link/token vinculado a um PI específico (sem conta); autenticação por CNPJ foi
-descartada. Ver [05-implantacao-aws.md](05-implantacao-aws.md) para o desenho
+descartada. Ver [06-seguranca.md](06-seguranca.md) para o desenho
 completo.
 
 ## Glossário
@@ -166,6 +166,5 @@ confirmação; além disso podem ser renomeados, abertos e baixados.
   drawer, `NumerarioPreview.tsx`).
 - Envio de e-mail (notificação de status, envio do Numerário) — nenhuma
   integração de provedor de e-mail existe ainda.
-- ~~Hospedagem (Hostinger VPS vs. AWS vs. Vercel)~~ → confirmado 2026-09-27:
-  **AWS** (Aurora Serverless v2 + Lambda/API Gateway + S3 + Cognito). Ver
-  [05-implantacao-aws.md](05-implantacao-aws.md).
+- ~~Hospedagem~~ → confirmado 2026-12-21: **VPS Hostinger**. Ver
+  [08-implantacao-vps.md](08-implantacao-vps.md).

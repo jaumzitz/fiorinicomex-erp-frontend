@@ -1,8 +1,7 @@
 # Schema do banco de dados
 
-Proposta de schema relacional (Postgres, hospedado em **Aurora Serverless v2
-na AWS** — atualizado 2026-09-27, era Supabase até então; ver
-[05-implantacao-aws.md](05-implantacao-aws.md) para a arquitetura completa),
+Proposta de schema relacional (**PostgreSQL 17** num VPS, ver
+[08-implantacao-vps.md](08-implantacao-vps.md)),
 derivada do modelo de domínio em [03-modelo-dominio.md](03-modelo-dominio.md).
 Convenção: tabelas e colunas em `snake_case`, em português, espelhando os
 nomes já usados no front-end (só troca de `camelCase` para `snake_case`).
@@ -61,17 +60,12 @@ migrações incrementais, nunca editar uma já aplicada.
   PI). `processos.numero` continua sempre `PI-{sequência}` no banco; o
   separador é só uma transformação de exibição, nunca deve ser aplicado ao
   dado armazenado nem à geração do próximo número.
-- **`portal_usuarios` (nova, 2026-09-27)** — mapeia uma conta Cognito do
-  portal do cliente (`cognito_sub`) para uma `Empresa` (`empresa_id`), N:1
-  (uma empresa pode ter múltiplas contas — decidido junto com a arquitetura
-  AWS, ver [05-implantacao-aws.md](05-implantacao-aws.md)). Sem
-  contrapartida em `domain.ts`: é infraestrutura de auth, não modelo de
-  negócio.
-- **`processos.link_token_version` (nova, 2026-09-27)** — mecanismo de
-  revogação do link/token de acesso a um PI sem conta (mecanismo 3 de
-  [05-implantacao-aws.md](05-implantacao-aws.md)): incrementar essa coluna
-  invalida de uma vez todos os tokens já emitidos pra aquele PI, sem
-  precisar de uma tabela de blacklist. Também sem contrapartida em
+- **`portal_usuarios` (nova, 2026-09-27)** — liga uma conta de autenticação do
+  portal (`auth_id`) a uma `Empresa` (`empresa_id`), N:1 (uma empresa pode ter
+  várias contas). Sem contrapartida em `domain.ts`: é infraestrutura de auth.
+- **`processos.link_token_version` (nova, 2026-09-27)** — revogação do link de
+  um PI ([06-seguranca.md](06-seguranca.md), 2.4): incrementar a coluna
+  invalida todos os tokens já emitidos, sem blacklist. Também sem contrapartida em
   `domain.ts` pelo mesmo motivo do item acima.
 - **Enums do Postgres** para todo conjunto fechado de valores (`pi_status`,
   `pi_modal`, `pi_tipo_carga`, `tipo_relacionamento_empresa`,
@@ -100,12 +94,9 @@ migrações incrementais, nunca editar uma já aplicada.
   sugestão).
 - **RLS (Row Level Security)** ainda não está no schema — a Fase 1 do
   front-end não tem autenticação, então não há ainda um "usuário logado"
-  para uma policy referenciar. Camada de API e modelo de auth já foram
-  decididos (2026-09-27, ver [05-implantacao-aws.md](05-implantacao-aws.md)):
-  Lambda + API Gateway, com Cognito (dois User Pools) + link assinado por PI.
-  RLS "de verdade" no Postgres continua em aberto como possível camada extra
-  — a filtragem primária deve acontecer no código da API (Lambda), que já
-  recebe as claims do chamador via authorizer.
+  para uma policy referenciar. A filtragem de acesso é feita no código da API
+  ([06-seguranca.md](06-seguranca.md), seção 3); RLS fica como possível camada
+  extra.
 
 ## Diagrama ER
 
@@ -166,7 +157,7 @@ erDiagram
         text cargo
         timestamptz criado_em
         boolean ativo
-        text cognito_sub UK
+        text auth_id UK
         enum papel
     }
 
@@ -216,7 +207,7 @@ erDiagram
     PORTAL_USUARIOS {
         uuid id PK
         uuid empresa_id FK
-        text cognito_sub UK
+        text auth_id UK
         text email
         boolean ativo
         timestamptz criado_em
@@ -343,13 +334,10 @@ erDiagram
     USUARIOS ||--o| CONFIGURACAO_SEGURANCA : "alterou por ultimo"
 ```
 
-> `USUARIOS.id` **não** referencia mais `auth.users` (isso era Supabase Auth;
-> o provedor agora é Cognito — ver [05-implantacao-aws.md](05-implantacao-aws.md)).
-> Desde a migração `20261219000000_seguranca_auth_auditoria.sql`, `usuarios`
-> tem `cognito_sub` (único, nullable para linhas legadas) e `papel`
-> (`admin` | `desenvolvedor`, default `admin`), espelhando os grupos do
-> User Pool interno. `PORTAL_USUARIOS` já nascia com `cognito_sub` (User
-> Pool separado, do portal do cliente).
+> `USUARIOS.id` não é a chave da conta de autenticação: a ligação é por
+> `auth_id` (único, nullable), tanto em `usuarios` quanto em
+> `portal_usuarios`. `usuarios.papel` é `admin` (padrão) ou `desenvolvedor`.
+> As tabelas do Better Auth entram numa migração própria, junto com a API.
 > `EMPRESA_CONFIG`, `PREFERENCIAS_SISTEMA` e `CONFIGURACAO_SEGURANCA` são
 > tabelas singleton (uma única linha, reforçada por índice único parcial) —
 > só `CONFIGURACAO_SEGURANCA` se liga a outra tabela (`atualizado_por`).
@@ -394,12 +382,12 @@ editada.
   `portal.processos`, `produtos`, `numerarios`, `numerario_tributos`,
   `comentarios` (só `ativo` e `visivel_no_portal`; sem `autor`/`usuario_id`),
   `anexos` (só `visivel_no_portal`; sem `nome_original`), `dados_pagamento`
-  (de `empresa_config`, só dados bancários) e `contas` (cognito_sub ->
+  (de `empresa_config`, só dados bancários) e `contas` (auth_id ->
   empresa). Ficam de fora fornecedor de frete/cotações, `usuarios`,
   contatos e qualquer comentário/anexo privado. O numerário em digitação
   (`nao_liberado`) é filtrado na view. A role é somente leitura
-  (`default_transaction_read_only`) e sem acesso às tabelas; **a senha vem
-  do Secrets Manager e é aplicada fora da migração**. O filtro por empresa
+  (`default_transaction_read_only`) e sem acesso às tabelas; **a senha é
+  aplicada fora da migração, no provisionamento**. O filtro por empresa
   continua no código da API; as views só aplicam regras globais.
 
 ## Mapeamento tipo TypeScript → tabela
@@ -409,7 +397,7 @@ editada.
 | `Empresa` | `empresas` + `empresa_relacionamentos` + `contatos_empresa` |
 | `EmpresaConfig` | `empresa_config` (singleton) |
 | `PreferenciasSistema` | `preferencias_sistema` (singleton) |
-| `Usuario` | `usuarios` (+ `papel`, `cognito_sub`) |
+| `Usuario` | `usuarios` (+ `papel`, `auth_id`) |
 | `ConfiguracaoSeguranca` | `configuracao_seguranca` (singleton) |
 | `ProcessoImportacao` | `processos` + `processo_fornecedores_cotados` |
 | `Produto` | `processo_produtos` |
@@ -425,20 +413,11 @@ infraestrutura de auth/segurança, sem contrapartida em `domain.ts`.
 
 ## O que ainda falta decidir antes de provisionar
 
-0. ~~Camada de API entre o front-end e o RDS~~ → **[DECIDIDO 2026-09-27]**
-   Lambda + API Gateway, banco Aurora Serverless v2 (variante do RDS) via
-   Data API. Ver [05-implantacao-aws.md](05-implantacao-aws.md).
-1. ~~RLS e modelo de auth~~ → **[DECIDIDO 2026-09-27]** 2 usuários internos
-   (Cognito User Pool próprio) + portal do cliente com conta (e-mail+senha,
-   múltiplas contas por empresa, Cognito User Pool separado) e/ou link
-   assinado por PI (sem conta). CNPJ como credencial foi descartado.
-   Enforcement de acesso é no código da API, não RLS. Token do link expira
-   30 dias após `data_encerramento`/cancelamento (avaliado a cada request,
-   não como `exp` fixo no JWT) e é revogável via `link_token_version`. A
-   tabela `portal_usuarios` e a coluna `processos.link_token_version` já
-   estão na migração — ver [05-implantacao-aws.md](05-implantacao-aws.md).
-   Existe uma tela de login (`/login`) desenhada, mas ainda sem nenhuma
-   lógica por trás — isso é implementação, não decisão de arquitetura.
+0. ~~Camada de API e hospedagem~~ → **[DECIDIDO 2026-12-21]** API Node e
+   PostgreSQL num VPS. Ver [08-implantacao-vps.md](08-implantacao-vps.md).
+1. ~~RLS e modelo de auth~~ → **[DECIDIDO]** contas internas e contas do
+   portal separadas, mais link assinado por PI. Enforcement no código da API,
+   não RLS. Ver [06-seguranca.md](06-seguranca.md).
 2. ~~Unidade de medida de `processo_produtos.quantidade`~~ → **[DECIDIDO
    2026-09-27]** enum fixo `unidade_medida` (`kg`, `unidade`, `caixa`,
    `tonelada`, `litro`, `m3`), coluna nova em `processo_produtos`, default
@@ -451,12 +430,9 @@ infraestrutura de auth/segurança, sem contrapartida em `domain.ts`.
    2026-09-27]** a semântica documentada em
    [01-dominio-negocio.md](01-dominio-negocio.md) está correta, nomes
    definitivos.
-5. ~~Layout de keys no bucket S3~~ → **[DECIDIDO 2026-09-27]** anexos em
-   `anexos/{processo_id}/{anexo_id}-{nome_arquivo}`; logo/ícone da empresa
-   em paths fixos `empresa-config/logo.{ext}` e `empresa-config/icone.{ext}`
-   (é singleton, não precisa de uuid) — cache velho após substituição se
-   resolve com versionamento do bucket, não mudando a key. Ver
-   [05-implantacao-aws.md](05-implantacao-aws.md).
+5. ~~Onde ficam os arquivos~~ → **[DECIDIDO 2026-12-21]** no disco do
+   servidor: `anexos/{processo_id}/{anexo_id}`, com o nome original só no
+   banco. Ver [08-implantacao-vps.md](08-implantacao-vps.md), seção 5.
 6. ~~Geração do número do PI~~ → **[DECIDIDO 2026-09-27]** `sequence`
    (`pi_numero_seq`) do Postgres como default da coluna
    (`default ('PI-' || nextval('pi_numero_seq'))`) — atômico, substitui o

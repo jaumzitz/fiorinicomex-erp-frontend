@@ -3,16 +3,15 @@
 -- Migração incremental: não edita a migração inicial.
 
 -- ============================================================
--- 1. Usuários: vínculo com o Cognito (pool interno) e papel
+-- 1. Usuários: vínculo com a conta de autenticação e papel
 -- ============================================================
 
+-- auth_id nullable: preenchido quando a conta de acesso é criada. UNIQUE aceita
+-- vários NULL no Postgres.
 create type papel_usuario as enum ('admin', 'desenvolvedor');
 
--- cognito_sub nullable para não quebrar linhas já existentes; passa a ser
--- preenchido quando o usuário é criado/vinculado no Cognito. UNIQUE aceita
--- vários NULL no Postgres.
 alter table usuarios
-  add column cognito_sub text unique,
+  add column auth_id text unique,
   add column papel papel_usuario not null default 'admin';
 
 -- ============================================================
@@ -107,7 +106,7 @@ create index link_acessos_criado_em_idx on link_acessos(criado_em);
 -- Limpeza de dados efêmeros. Retenção: OTP expirado há mais de 1 dia (a
 -- janela de 1 h do limite de envios precisa das linhas recentes) e acessos
 -- por link com mais de 90 dias. Chamar por job agendado (EventBridge ->
--- Lambda), com a role de aplicação.
+-- API), com a role de aplicação.
 create or replace function limpar_link_efemeros()
 returns void as $$
 begin
@@ -123,7 +122,7 @@ $$ language plpgsql;
 create table auditoria (
   id uuid primary key default gen_random_uuid(),
   criado_em timestamptz not null default now(),
-  -- Quem: usuário interno. NULL para ações do sistema (job, Lambda).
+  -- Quem: usuário interno. NULL para ações do sistema (job).
   -- Sem ON DELETE: a auditoria não pode ser alterada, e usuários são
   -- soft delete (a FK restringe a exclusão real, o que é desejado).
   usuario_id uuid references usuarios(id),
@@ -181,7 +180,7 @@ create index comentarios_usuario_id_idx on comentarios(usuario_id);
 -- ============================================================
 -- 7. Anexos: metadados do arquivo
 -- (docs/06-seguranca.md, 6: o nome do usuário é sanitizado e não é
--- confiável; a chave no S3 é gerada no servidor.)
+-- confiável; o caminho do arquivo é gerado no servidor.)
 -- ============================================================
 
 alter table anexos
@@ -282,16 +281,15 @@ create view portal.dados_pagamento with (security_barrier = true) as
 select nome, razao_social, cnpj, banco, agencia, conta, pix
 from empresa_config;
 
--- Resolve a conta do pool do portal para a empresa (cognito_sub -> empresa).
+-- Resolve a conta do pool do portal para a empresa (auth_id -> empresa).
 create view portal.contas with (security_barrier = true) as
-select u.cognito_sub, u.empresa_id, (u.ativo and e.ativo) as ativo
+select u.auth_id, u.empresa_id, (u.ativo and e.ativo) as ativo
 from portal_usuarios u
 join empresas e on e.id = u.empresa_id;
 
--- Role somente leitura. A SENHA NÃO FICA NESTE ARQUIVO: ela é gerada e
--- guardada no AWS Secrets Manager (secret próprio do portal) e aplicada fora
--- da migração, p.ex. `ALTER ROLE netuno_portal_leitura PASSWORD '...'`
--- feito pelo provisionamento (CDK/custom resource) lendo o secret.
+-- Role somente leitura. A SENHA NÃO FICA NESTE ARQUIVO: o provisionamento do
+-- servidor a aplica fora da migração (`ALTER ROLE ... PASSWORD`), a partir do
+-- `.env`.
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'netuno_portal_leitura') then

@@ -186,24 +186,22 @@ Como pedido, aqui vão pontos que fazem sentido dado o porte da operação. São
 2. Fases seguintes: a definir conforme o front avança
 
 **Já decidido**
-- ~~Supabase para autenticação, storage e banco de dados~~ → **[ATUALIZADO
-  2026-09-27]** Hospedagem AWS: **Aurora Serverless v2** (banco) + **S3**
-  (storage) + **Lambda/API Gateway** (API) + **Cognito** (auth, dois User
-  Pools + link assinado por PI) — ver
-  [docs/05-implantacao-aws.md](docs/05-implantacao-aws.md).
+- ~~Supabase, depois AWS~~ → **[ATUALIZADO 2026-12-21]** VPS Hostinger com
+  PostgreSQL, API própria e arquivos em disco, ver
+  [docs/08-implantacao-vps.md](docs/08-implantacao-vps.md).
 - Segurança é prioridade: **OAuth2** e demais protocolos de comunicação segura
 
-- **[CONFIRMADO 2026-07-15]** Banco **relacional** (Postgres) — provedor
-  atualizado de Supabase para Aurora Serverless v2 (AWS) em 2026-09-27,
-  decisão de "relacional" continua válida.
+- **[CONFIRMADO 2026-07-15]** Banco **relacional** (Postgres) — PostgreSQL
+  no VPS desde 2026-12-21; a decisão de "relacional" continua válida.
 
 **[A DECIDIR]**
 - ~~Hospedagem do servidor: VPS Hostinger (onde já há domínio + WordPress)
-  vs. AWS vs. Vercel~~ → **[CONFIRMADO 2026-09-27]** AWS
-- ~~Camada de API entre front-end e RDS, e o provedor/mecanismo de
-  autenticação~~ → **[CONFIRMADO 2026-09-27]** Lambda + API Gateway;
-  autenticação via Cognito (dois User Pools) + link assinado por PI — ver
-  [docs/05-implantacao-aws.md](docs/05-implantacao-aws.md)
+  vs. AWS vs. Vercel~~ → **[CONFIRMADO 2026-12-21]**
+  VPS Hostinger, ver
+  [docs/08-implantacao-vps.md](docs/08-implantacao-vps.md)
+- ~~Camada de API e autenticação~~ → **[CONFIRMADO 2026-12-21]** API própria
+  com contas internas, contas do portal e link assinado por PI, ver
+  [docs/06-seguranca.md](docs/06-seguranca.md)
 - E-mail: já existe provedor contratado no Google Workspace — implementação de envio fica para fase posterior, não bloqueia agora
 
 ---
@@ -212,12 +210,12 @@ Como pedido, aqui vão pontos que fazem sentido dado o porte da operação. São
 
 - **Interno:** ~~1 usuário administrativo (a própria Fiorini)~~ → **[ATUALIZADO
   2026-09-27]** 2 usuários administrativos: o operador/admin (uso diário) e
-  o desenvolvedor. Login tradicional via Cognito.
+  o desenvolvedor. Login tradicional com segundo fator.
 - **Externo:** clientes acessam via **Portal do Cliente**. ~~autenticando por
   CNPJ ou token do processo~~ → **[ATUALIZADO 2026-09-27]** e-mail + senha
   (conta própria, vê todos os PIs da empresa) **ou** um link/token vinculado
   a um PI específico (sem conta, sem senha). CNPJ como credencial foi
-  descartado. Ver [docs/05-implantacao-aws.md](docs/05-implantacao-aws.md).
+  descartado. Ver [docs/06-seguranca.md](docs/06-seguranca.md).
 
 ---
 
@@ -231,9 +229,8 @@ Como pedido, aqui vão pontos que fazem sentido dado o porte da operação. São
 - [x] ~~Decidir banco relacional vs. não-relacional no Supabase~~ → confirmado: **relacional**
 - [x] ~~Confirmar quantos/quais fornecedores de frete são cotados por padrão~~ → confirmado: sem regra fixa, escolha manual a cada PI
 - [ ] Recuperar a planilha atual (tem uma aba por status — útil como referência de campos e para migração de dados históricos, se houver)
-- [x] ~~Decidir hospedagem (Hostinger VPS / AWS / Vercel)~~ → confirmado
-      2026-09-27: **AWS** (Aurora Serverless v2 + S3 + Lambda/API Gateway +
-      Cognito, ver `docs/05-implantacao-aws.md`)
+- [x] ~~Decidir hospedagem~~ → confirmado 2026-12-21: **VPS Hostinger**
+      (ver `docs/08-implantacao-vps.md`)
 - [ ] Reenviar "documentação adicional" — o briefing original parece ter sido cortado antes de anexá-la
 - [x] ~~Confirmar significado dos campos da planilha atual (seção 2.1), em especial **CI** e **SISCARGO**~~ → confirmado 2026-09-27: a semântica documentada (`docs/01-dominio-negocio.md`) está correta
 - [x] ~~Decidir onde os campos da seção 2.1 entram no modelo do PI e nas telas~~ → implementado 2026-09-18 (sob as hipóteses da seção 2.1, que continuam a confirmar): LI → `licencaImportacao` (rotulado "LPCO"), ETD → `previsaoEmbarque`, ETA → `previsaoChegada`, HBL/HAWB → `hblHawb`, LCL/FCL → `tipoCarga`, CE → `conhecimentoEmbarque`, MAPA → `dataLiberacaoMapa`, PRESENCA → `dataPresencaCarga` (todos na seção **Transporte** da aba Processo); DI → `numeroDi`, CI → `dataCi`, SISCARGO → `dataSiscargo`, ICMS → `dataIcms` (aba própria **Desembaraço**). Ver `docs/03-modelo-dominio.md`

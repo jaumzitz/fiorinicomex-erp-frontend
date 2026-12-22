@@ -109,8 +109,7 @@ export interface Empresa {
 }
 
 /**
- * Papéis internos (grupos do Cognito `admin` e `desenvolvedor`, claim
- * `cognito:groups`). Ver docs/06-seguranca.md, seção 1.1.
+ * Papéis internos (`usuarios.papel`). Ver docs/06-seguranca.md, seção 1.1.
  */
 export const PAPEIS_USUARIO = ['admin', 'desenvolvedor'] as const
 
