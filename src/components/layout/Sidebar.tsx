@@ -10,12 +10,11 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/store/AuthContext'
 import { useEmpresaConfig } from '@/store/EmpresaConfigContext'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-
-const USUARIO_LOGADO = { nome: 'Fiorini', email: 'fiorini@fiorinicomex.com.br' }
 
 export const navItems = [
   { to: '/', label: 'Boas-vindas', icon: LayoutDashboard, end: true },
@@ -73,7 +72,15 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
 export function SidebarUserCard() {
   const navigate = useNavigate()
-  const iniciais = USUARIO_LOGADO.nome.slice(0, 2).toUpperCase()
+  const { usuario, sair } = useAuth()
+  if (!usuario) return null
+  const iniciais = usuario.nome.slice(0, 2).toUpperCase()
+
+  async function aoSair() {
+    // `sair()` descarta a sessão e o estado de negócio em memória (ver App.tsx).
+    await sair()
+    navigate('/login', { replace: true })
+  }
 
   return (
     <div className="mt-auto p-3">
@@ -82,9 +89,9 @@ export function SidebarUserCard() {
           <AvatarFallback>{iniciais}</AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col leading-tight">
-          <span className="truncate text-sm font-medium">{USUARIO_LOGADO.nome}</span>
+          <span className="truncate text-sm font-medium">{usuario.nome}</span>
           <span className="text-muted-foreground truncate text-xs">
-            {USUARIO_LOGADO.email}
+            {usuario.email}
           </span>
         </div>
         <Button
@@ -93,7 +100,7 @@ export function SidebarUserCard() {
           size="icon"
           className="size-7 shrink-0"
           title="Sair"
-          onClick={() => navigate('/login')}
+          onClick={aoSair}
         >
           <LogOut className="size-4" />
         </Button>

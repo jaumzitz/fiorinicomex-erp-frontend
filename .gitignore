@@ -23,3 +23,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Variáveis de ambiente (só .env.example é versionado)
+.env
+.env.*
+!.env.example

@@ -36,6 +36,8 @@ export default defineConfig({
         // Fase 1: sem back-end real, então cachear o app shell (JS/CSS/HTML)
         // já é suficiente para navegar offline com os dados mockados.
         globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        // `/api` é a API (mesma origem): o service worker não responde com o app.
+        navigateFallbackDenylist: [/^\/api(\/|$)/],
       },
     }),
   ],

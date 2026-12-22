@@ -186,6 +186,24 @@ export const usuarios: Usuario[] = [
     criadoEm: '2026-01-10',
     ativo: true,
   },
+  {
+    id: 'user-2',
+    nome: 'Desenvolvedor',
+    email: 'dev@fiorinicomex.com.br',
+    cargo: 'Desenvolvedor',
+    papel: 'desenvolvedor',
+    criadoEm: '2026-03-02',
+    ativo: true,
+  },
+  {
+    id: 'user-3',
+    nome: 'Ex-colaborador',
+    email: 'ex@fiorinicomex.com.br',
+    cargo: 'Auxiliar',
+    papel: 'admin',
+    criadoEm: '2026-02-01',
+    ativo: false,
+  },
 ]
 
 export const preferenciasSistemaPadrao: PreferenciasSistema = {

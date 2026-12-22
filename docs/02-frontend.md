@@ -25,8 +25,10 @@ src/
   components/
     ui/            # primitivas estilo shadcn (button, input, select, sheet, dialog, table, context-menu, ...)
     layout/         # AppLayout, Sidebar, MobileTopBar, MobileTabBar, OfflineBanner, PageHeader
+    RotaProtegida.tsx   # layout route: anônimo -> /login?next=..., papel insuficiente -> "Acesso restrito"
     processos/      # tabela/cards/kanban de PIs + configuração de colunas
     empresas/       # tabela/cards/drawer de empresas cadastradas
+    auth/            # etapas do login (senha, TOTP, primeiro acesso, recuperação) e TelaAcesso
     ProcessoDrawer.tsx    # o drawer de detalhe do PI — o componente mais complexo do app
     SecaoDrawer.tsx       # seção colapsável reutilizável dentro do drawer
     NumerarioPreview.tsx  # prévia HTML do numerário (documento a ser gerado em PDF no back-end)
@@ -37,14 +39,18 @@ src/
   hooks/
     use-media-query.ts
     use-online-status.ts  # window online/offline, usado pelo OfflineBanner
+    use-envio-acesso.ts   # envio/erro dos formulários de acesso
   lib/
+    api/cliente.ts       # cliente HTTP tipado (fetch): base /api com cookie, ErroApi, 401 -> sair(), timeout, sem retry
+    auth/                # ProvedorAutenticacao (interface), provedor-mock, provedor-api, escolha por VITE_AUTH_MODE, ?next= seguro
     date.ts             # formatação de datas
     domain-queries.ts    # consultas derivadas (contagens, próximos embarques, etc.) — candidatas a virar queries SQL/RPC
     numero-pi.ts          # formatarNumeroPi()/normalizarNumeroPi() — ver "Número do PI" abaixo
     utils.ts             # cn() (clsx + tailwind-merge)
   routes/
-    Welcome.tsx, ProcessosImportacao.tsx, EmpresasCadastro.tsx, BI.tsx, Admin.tsx, Login.tsx
+    Welcome.tsx, ProcessosImportacao.tsx, EmpresasCadastro.tsx, BI.tsx, Admin.tsx, Login.tsx, RedefinirSenha.tsx
   store/
+    AuthContext.tsx                # sessão (usuario, papel, status), entrar/sair — topo da árvore
     ProcessosContext.tsx           # estado de processos (PIs) + todas as mutações
     EmpresasCadastradasContext.tsx # estado de empresas cadastradas + mutações
     EmpresaConfigContext.tsx       # perfil da própria Fiorini (linha única)
@@ -68,10 +74,11 @@ src/
 | `/admin/pagamento` | AdminPagamento | AppLayout | Razão social e dados bancários exibidos no Numerário |
 | `/admin/identidade` | AdminIdentidade | AppLayout | Logo horizontal e ícone do sistema |
 | `/admin/tributos` | AdminTributos | AppLayout | Catálogo de tributos/despesas do numerário |
-| `/admin/usuarios` | AdminUsuarios | AppLayout | CRUD de usuários (não é gestão de sessão/login) |
+| `/admin/usuarios` | AdminUsuarios | AppLayout | CRUD de usuários (não é gestão de sessão/login). Exige papel `admin`/`desenvolvedor` (só UX) |
 | `/admin/preferencias` | AdminPreferencias | AppLayout | Tabela de parâmetros de sistema (hoje: separador do número do PI) |
-| `/admin/seguranca` | AdminSeguranca | AppLayout | Parâmetros do OTP/sessão do link, com limites min/max (`ConfiguracaoSegurancaContext`, mock; validação real no servidor) |
-| `/login` | Login | nenhum | Tela de acesso (split screen: imagem + formulário). **Casca de UI** — `onSubmit` só faz `preventDefault()`, não há auth nem rota protegida |
+| `/admin/seguranca` | AdminSeguranca | AppLayout | Parâmetros do OTP/sessão do link, com limites min/max (`ConfiguracaoSegurancaContext`, mock; validação real no servidor). Exige papel `admin`/`desenvolvedor` (só UX) |
+| `/login` | Login | nenhum | Tela de acesso (split screen: imagem + formulário), em etapas: senha, TOTP (ou código de recuperação), cadastro do TOTP no primeiro acesso e "Esqueci a senha". Respeita `?next=` (só caminho interno). Já autenticado, redireciona para `next`/`/` |
+| `/redefinir-senha` | RedefinirSenha | nenhum | Destino dos links de e-mail (`?token=`; convite com `&convite=1`). O token sai da barra de endereço assim que é lido |
 
 `AppLayout` é uma casca fixa: o container raiz tem `h-svh overflow-hidden`, a
 sidebar (desktop) e a MobileTopBar/MobileTabBar ficam fora da área rolável e
@@ -98,16 +105,63 @@ seções no futuro, siga esse padrão: uma rota irmã + entrada no array
 níveis — evite aninhar uma terceira camada de navegação sem necessidade
 real.
 
+## Sessão e rotas protegidas
+
+`AuthProvider` (`src/store/AuthContext.tsx`, hook `useAuth()`) é o provider
+mais externo e expõe `usuario`, `papel`, `status` (`carregando` |
+`autenticado` | `anonimo`), as etapas do login e `sair()`. Quem de fato
+autentica é um `ProvedorAutenticacao` (`src/lib/auth/provedor.ts`); o
+contexto só conhece essa interface.
+
+- **Sessão em cookie `httpOnly`** (docs/06, 2.3): o front não tem token. O
+  cliente de API usa `credentials: 'same-origin'` e a base `/api`.
+- **Login em etapas**: `entrar(email, senha)` nunca autentica sozinho; devolve
+  `codigo-totp` ou `cadastrar-totp`. No primeiro acesso a sessão só é aplicada
+  depois de o usuário confirmar que guardou os códigos de recuperação. Senha,
+  código e segredo TOTP não vão para log, URL nem `localStorage`.
+- **`provedor-api`**: login real contra a API (Better Auth). A API ainda não
+  existe, então **os caminhos não foram conferidos**
+  ([07-contrato-api.md](07-contrato-api.md), seção 2.1).
+- **`provedor-mock`**: aceita qualquer senha de usuário **ativo** do seed e
+  qualquer código de 6 dígitos, com aviso de simulação nas telas. Para
+  exercitar as telas em `mock-login`: `dev@fiorinicomex.com.br` faz o primeiro
+  acesso, senha `errada` e código `000000` são recusados, o token
+  `simulado` redefine a senha. O diretório é o seed de `mock-data.ts`, não o
+  `UsuariosContext` vivo.
+- **Modo**: `VITE_AUTH_MODE` (`.env.example`). Sem a variável, `mock` em
+  desenvolvimento (abre autenticado como o primeiro admin) e **`api` em build
+  de produção**. O mock em produção só com `mock`/`mock-login` explícito, para
+  testar o PWA.
+- **`RotaProtegida`** envolve o `AppLayout` em `App.tsx`: anônimo vai para
+  `/login?next=<rota>`; `carregando` não renderiza nada de negócio.
+  `/admin/usuarios` e `/admin/seguranca` ficam sob uma segunda
+  `RotaProtegida` com `PAPEIS_ADMINISTRATIVOS`. **É só UX**: a autorização real
+  será da API.
+- **Logout limpa o estado de negócio**: os providers de negócio ficam dentro de
+  `ProvedoresDeNegocio` (`App.tsx`) com `key={idSessao}`; `sair()` incrementa
+  `idSessao` e tudo remonta, voltando ao seed (com API, a dados vazios). O
+  `BrowserRouter` fica **acima** desse `key`, então a URL é preservada.
+- **Cliente de API** (`src/lib/api/cliente.ts`): `api.get/post/put/patch/delete`
+  sobre `/api` (`VITE_API_URL` sobrescreve). O `AuthProvider` injeta
+  `aoNaoAutorizado` (401 numa rota interna dispara `sair()`); erros viram
+  `ErroApi` com mensagem genérica em pt-BR e o detalhe do servidor só para log.
+  Sem retry. `autenticada: false` é para rotas em que 401 não é sessão expirada
+  (login); `token` é só para as rotas `/link/*`. Hoje só a autenticação o usa.
+
 ## Estado (Context providers, aninhados em `App.tsx`)
 
 ```
-EmpresaConfigProvider
-  PreferenciasProvider
-    ProcessosProvider
-      EmpresasCadastradasProvider
-        TributosCatalogoProvider
-          UsuariosProvider
-            <Routes>
+AuthProvider
+  BrowserRouter
+    ProvedoresDeNegocio (key = idSessao)
+      EmpresaConfigProvider
+        PreferenciasProvider
+          ConfiguracaoSegurancaProvider
+            ProcessosProvider
+              EmpresasCadastradasProvider
+                TributosCatalogoProvider
+                  UsuariosProvider
+                    <Routes>
 ```
 
 Cada provider guarda um array (ou objeto) em memória via `useState`,
@@ -274,6 +328,9 @@ do app, não sobre sincronizar dados).
   use `npm run build && npm run preview` (há uma config `fiorini-comex-preview`
   em `.claude/launch.json`, porta 4173).
 - `registerSW()` é chamado uma vez em `src/main.tsx`.
+- `/api` fica fora do fallback de navegação do service worker
+  (`navigateFallbackDenylist`). Com o login real, um reload **offline** cai no
+  `/login`: a sessão depende do servidor.
 - Ícones em `public/` (`pwa-192x192.png`, `pwa-512x512.png`,
   `maskable-icon-512x512.png`, `apple-touch-icon.png`) foram gerados a partir
   de um SVG fonte (ícone "navio" do lucide sobre fundo quadrado escuro) — não
@@ -290,24 +347,26 @@ do app, não sobre sincronizar dados).
 
 ## O que falta para a Fase 2 (back-end)
 
-1. Provisionar a infraestrutura AWS (Aurora Serverless v2, Lambda/API
-   Gateway, S3, Cognito) — arquitetura já decidida, ver
-   [05-implantacao-aws.md](05-implantacao-aws.md), nada provisionado ainda.
+1. Provisionar o VPS (Caddy, API Node, PostgreSQL), ver
+   [08-implantacao-vps.md](08-implantacao-vps.md). Nada provisionado ainda.
 2. Trocar os quatro Context providers de `useState` para buscar/gravar via
    essa API, mantendo os nomes de campo em português já usados no front.
+   Contrato proposto (em revisão) em [07-contrato-api.md](07-contrato-api.md);
+   o cliente HTTP já existe em `src/lib/api/cliente.ts`.
 3. (Feito em 2026-12-19) Gap de "duas fontes de verdade para Empresa" —
    deve resolver-se sozinho ao consultar a mesma tabela `empresas` em toda a
    aplicação.
-4. Implementar upload real de anexos (S3) — hoje é só uma
+4. Implementar upload real de anexos — hoje é só uma
    `URL.createObjectURL()` local, que não sobrevive a um reload. A UI de
    anexos já está completa (miniatura, renomear, baixar, excluir com
    confirmação, visibilidade no portal); falta só o armazenamento de verdade,
-   e a exclusão precisa passar a remover o objeto no bucket.
+   e a exclusão precisa passar a remover o arquivo no servidor.
 5. Geração do Numerário em PDF (hoje só existe a prévia em HTML/tela).
-6. Autenticação de verdade. A tela `/login` existe visualmente, mas não há
-   sessão, rota protegida nem `AuthContext` — o app continua uma SPA
-   totalmente aberta. Ao implementar: criar o contexto de sessão, proteger as
-   rotas do `AppLayout`, substituir a constante `USUARIO_LOGADO` em
-   `Sidebar.tsx` pelo usuário real e fazer o botão de logout encerrar a
-   sessão (hoje ele só navega para `/login`).
+6. Autenticação de verdade. **Feito no front (2026-12-21)**: sessão em cookie,
+   login com TOTP, primeiro acesso, códigos de recuperação, redefinição de
+   senha, `provedor-api` e build de produção sem mock. **Falta**: a API; conferir
+   os caminhos do Better Auth; QR code no cadastro do TOTP (hoje só a chave e o
+   link `otpauth://`, para não somar dependência); tela para gerar novos códigos
+   de recuperação e trocar o TOTP; envio do convite em `/admin/usuarios` (a
+   tela de definir a senha já existe); proxy de `/api` no `npm run dev`.
 7. Portal do cliente (tela nova, fora do escopo deste front-end interno).
