@@ -23,8 +23,8 @@ Leia nesta ordem se for a primeira vez no projeto:
 3. **[03-modelo-dominio.md](03-modelo-dominio.md)** — as entidades e campos do domínio,
    como estão modeladas hoje em TypeScript (`src/types/domain.ts`), com o
    significado de cada campo.
-4. **[04-schema-banco.md](04-schema-banco.md)** — proposta de schema relacional
-   (PostgreSQL) derivada do modelo de domínio, com diagrama ER.
+4. **[04-schema-banco.md](04-schema-banco.md)** — schema relacional
+   (SQLite) derivado do modelo de domínio, com diagrama ER.
 5. **[08-implantacao-vps.md](08-implantacao-vps.md)** — implantação no VPS
    Hostinger: servidor, banco, autenticação, arquivos, backup e deploy.
 6. **[06-seguranca.md](06-seguranca.md)** — diretrizes de autenticação,
@@ -49,15 +49,13 @@ comandos, convenções e as armadilhas conhecidas do código.
   **dados mockados em memória** (`src/data/mock-data.ts` + React Context).
   Não há back-end, banco de dados real, nem autenticação — tudo isso é o
   próximo passo. Um `F5` descarta qualquer alteração feita na sessão.
-- **Implantação decidida (2026-12-21): VPS Hostinger** com Caddy, API Node,
-  PostgreSQL e arquivos em disco. Ver
-  [08-implantacao-vps.md](08-implantacao-vps.md). A AWS foi descartada por custo.
-- **Próximo passo**: provisionar o VPS, escrever a API e depois substituir os
-  Context providers mockados por chamadas a ela, mantendo os mesmos nomes de
-  campo (em português, `camelCase` no front, `snake_case` no banco).
-- Existe um rascunho de migração SQL em `db/migrations/`, mantido em
-  sincronia com o modelo de domínio atual — ver [04-schema-banco.md](04-schema-banco.md).
-  Nenhuma instância provisionada ainda.
+- **Implantação atual (2026-12-22): local**, num Windows, com um programa
+  Node + SQLite em `server/`. Ver
+  [09-implantacao-local.md](09-implantacao-local.md). O VPS fica para depois.
+- **Próximo passo**: API de CRUD no programa local e migração dos Context
+  providers mockados para ela, mantendo os mesmos nomes de campo.
+- As migrações SQLite estão em `db/migrations/` — ver
+  [04-schema-banco.md](04-schema-banco.md).
 - Telas prontas: Boas-vindas, Processos de Importação (tabela/cards/kanban +
   drawer do PI), Cadastro de Empresas, BI, Administração (incl. usuários e
   preferências de sistema) e Login (sessão e rotas protegidas em modo mock). Falta o Portal do Cliente,
@@ -91,5 +89,5 @@ Não há framework de testes configurado — a verificação hoje é `tsc` + `ox
   quando o campo também carrega hora, como `criadoEm`/`atualizadoEm`).
 - **Enums**: status de PI, status de numerário, modal de transporte, tipo de
   carga e tipo de relacionamento de empresa são todos conjuntos fechados de
-  string no front (`as const` arrays) — candidatos naturais a `enum` do
-  Postgres, já refletido no schema proposto.
+  string no front (`as const` arrays) — no banco viram restrições
+  `CHECK`.

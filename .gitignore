@@ -24,6 +24,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Banco SQLite (dados do programa local nunca vão para o git)
+*.db
+*.db-wal
+*.db-shm
+
 # Variáveis de ambiente (só .env.example é versionado)
 .env
 .env.*

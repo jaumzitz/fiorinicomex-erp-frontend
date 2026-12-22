@@ -48,9 +48,75 @@ o programa local. O mesmo programa pode ir para o servidor depois.
 
 ## Banco
 
-As migrações atuais são de PostgreSQL e nunca foram aplicadas. Passam para
-SQLite: enums viram `CHECK`, o número do PI sai de um contador em transação, e
-o schema `portal` e as roles saem por ora.
+As migrações em `db/migrations/` são SQLite (detalhes em
+[04-schema-banco.md](04-schema-banco.md)): enums são `CHECK`, o número do PI
+sai de um contador na mesma transação, dinheiro é inteiro em centavos, e o
+schema `portal` e as roles ficaram de fora por ora. O banco nasce com o usuário
+administrador e o catálogo de tributos; empresas e processos começam vazios.
+
+A conexão usa `foreign_keys = ON`, WAL e `busy_timeout`. O programa aplica as
+migrações ao iniciar, em ordem de nome, cada arquivo numa transação (sem
+`BEGIN`/`COMMIT` no arquivo), e registra em `_migracoes`. Durante a migração as
+chaves estrangeiras ficam desligadas (recriar uma tabela no SQLite exige isso)
+e são conferidas antes do `COMMIT`. Se o banco já existe e há migração
+pendente, faz antes uma cópia `netuno-antes-migracao-*.db` na pasta de backup;
+sem a cópia, não migra. Banco com migração que o programa não conhece não é
+aberto.
+
+## Como rodar
+
+Node 22 ou mais novo. Na raiz do repositório:
+
+```powershell
+npm install
+npm run build:local      # front sem login (admin fixo), em dist/
+cd server
+npm install
+npm run build
+npm start                # http://127.0.0.1:4780
+```
+
+- `npm run build` (o normal) sobrescreve `dist/` com a versão que pede login.
+  Depois dele, rode `npm run build:local` de novo; o programa avisa no log.
+- Desenvolvimento do programa: `npm run dev` em `server/`, com dados em
+  `C:\Netuno\dados-dev` e backups em `C:\Netuno\backups-dev`. O Vite ainda não
+  encaminha `/api` (entra na etapa 2).
+- `GET /api/saude` mostra o estado do programa e do backup
+  (`ok`, `pendente` ou `falhou`, com a data do último).
+
+| Variável | Padrão |
+|---|---|
+| `NETUNO_PORTA` | `4780` (1024 a 65535) |
+| `NETUNO_DADOS` | `C:\Netuno\dados`; recusada se dentro do OneDrive ou Google Drive |
+| `NETUNO_BACKUP` | `%OneDrive%\Netuno-backups`; sem OneDrive, `C:\Netuno\backups` |
+
+Os caminhos são completos (com a letra da unidade). Uma pasta espelhada pelo
+Google Drive com nome fora do comum não é detectada.
+
+## Backup e restauração
+
+Automático ao iniciar, se o último tiver mais de 24 h, e depois diariamente
+enquanto o programa estiver aberto. Ficam os 30 bancos mais recentes; os anexos
+só são acrescentados, nunca apagados do destino. Os comandos, em `server/`:
+
+```powershell
+npm run backup                     # cópia manual, pode ser com o programa aberto
+npm run restaurar                  # lista os backups
+npm run restaurar -- netuno-AAAAMMDD-HHMMSS-mmm.db   # ou o caminho completo
+```
+
+Para restaurar:
+
+1. Feche o programa (a restauração recusa se ele estiver aberto).
+2. Rode o comando com o arquivo escolhido. Ele confere a integridade antes de
+   tocar em qualquer coisa, guarda o banco atual em
+   `C:\Netuno\dados\antes-de-restaurar\` e recupera os anexos que faltarem (da
+   pasta `anexos` ao lado do arquivo).
+3. Inicie o programa.
+
+`backup` e `restaurar` agem sobre os dados **reais**. Para outra pasta, defina
+`NETUNO_DADOS` e `NETUNO_BACKUP` antes (no PowerShell o npm engole opções como
+`--dev`).
 
 ## Ordem de execução
 

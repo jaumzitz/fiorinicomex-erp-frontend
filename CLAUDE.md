@@ -25,6 +25,8 @@ npm run dev                # Vite em http://localhost:5173
 npx tsc -b --noEmit        # type-check (mais rápido que o build)
 npm run lint               # oxlint
 npm run build              # tsc -b && vite build
+npm run build:local        # front sem login, para o programa local (server/)
+# em server/: npm run dev | build | start | backup | restaurar | typecheck
 ```
 
 Não há testes automatizados. Verificação padrão: type-check + lint + abrir a
@@ -38,7 +40,7 @@ mexer em modelo de dados ou criar telas:
 - `docs/01-dominio-negocio.md` — glossário (PI, DI, DUIMP, numerário, LPCO...) e fluxos
 - `docs/02-frontend.md` — arquitetura, rotas, padrões de UI, lacunas conhecidas
 - `docs/03-modelo-dominio.md` — entidades e campos, espelhando `src/types/domain.ts`
-- `docs/04-schema-banco.md` — schema Postgres proposto (+ `db/migrations/`)
+- `docs/04-schema-banco.md` — schema SQLite (+ `db/migrations/`)
 - `docs/06-seguranca.md` — autenticação, autorização, protocolos e LGPD (proposta)
 - `docs/07-contrato-api.md` — proposta do contrato REST (`/interno`, `/portal`, `/link`), em revisão
 - `docs/08-implantacao-vps.md` — VPS Hostinger (adiado)
@@ -83,6 +85,9 @@ mexer em modelo de dados ou criar telas:
 
 ## Armadilhas conhecidas
 
+- **`npm run build` sobrescreve o `dist/` do programa local** com a versão que
+  pede login; rode `npm run build:local` depois. No PowerShell o npm engole
+  opções após `--` (ex.: `--dev`), e `backup`/`restaurar` agem nos dados reais.
 - **O `<main>` é quem rola**, não a página: `AppLayout` é uma casca
   `h-svh overflow-hidden` com a sidebar fora da área rolável. Não assuma
   scroll de documento ao criar telas.
