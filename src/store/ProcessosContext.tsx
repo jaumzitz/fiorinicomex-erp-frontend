@@ -2,6 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 
 import { processos as processosIniciais } from '@/data/mock-data'
 import { hoje } from '@/lib/date'
+import { calcularProximoNumeroPi } from '@/lib/numero-pi'
+import { usePreferencias } from '@/store/PreferenciasContext'
 import type { Anexo, Comentario, PiStatus, ProcessoImportacao, Produto } from '@/types/domain'
 
 interface ProcessosContextValue {
@@ -27,23 +29,19 @@ interface ProcessosContextValue {
 
 const ProcessosContext = createContext<ProcessosContextValue | null>(null)
 
-function proximoNumero(processos: ProcessoImportacao[]) {
-  const maior = processos.reduce((max, p) => {
-    const n = parseInt(p.numero.replace('PI-', ''), 10)
-    return Number.isFinite(n) ? Math.max(max, n) : max
-  }, 0)
-  return `PI-${maior + 1}`
-}
-
 export function ProcessosProvider({ children }: { children: ReactNode }) {
   const [processos, setProcessos] = useState<ProcessoImportacao[]>(processosIniciais)
+  const { preferencias } = usePreferencias()
 
   function criarProcesso(dados: { clienteId: string; modal: ProcessoImportacao['modal'] }) {
     let novo!: ProcessoImportacao
     setProcessos((atual) => {
       novo = {
         id: crypto.randomUUID(),
-        numero: proximoNumero(atual),
+        numero: `PI-${calcularProximoNumeroPi(
+          atual.map((p) => p.numero),
+          preferencias.proximoNumeroPi,
+        )}`,
         clienteId: dados.clienteId,
         modal: dados.modal,
         status: 'aberto',

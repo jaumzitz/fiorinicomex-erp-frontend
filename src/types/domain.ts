@@ -175,6 +175,8 @@ export interface Produto {
 }
 
 export interface TributoCatalogo {
+  id: string
+  /** Único, sem diferenciar maiúsculas. */
   nome: string
   ativo: boolean
   /** Entra automaticamente em todo numerário novo (ver criarNumerario() em ProcessoDrawer.tsx). */
@@ -223,6 +225,12 @@ export const SEPARADOR_NUMERO_PI_LABELS: Record<SeparadorNumeroPi, string> = {
 export interface PreferenciasSistema {
   /** Formato de exibição do número do PI (PI-123 vs PI123). A busca sempre entende os dois formatos independente desta escolha. */
   separadorNumeroPi: SeparadorNumeroPi
+  /**
+   * Número que o próximo PI criado deve receber (ex.: continuar a numeração de
+   * uma planilha). Nunca vale menos que o maior PI existente + 1. No banco é
+   * `pi_contador.ultimo_numero + 1`.
+   */
+  proximoNumeroPi: number
 }
 
 /**

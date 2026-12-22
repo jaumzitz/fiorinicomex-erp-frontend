@@ -41,7 +41,7 @@ mudança em `domain.ts` (via `especialista-banco`).
 - **Papel e empresa vêm da sessão e do banco, nunca do corpo ou da query.** O
   cliente do portal não envia `clienteId`; o servidor o resolve por
   `portal_usuarios` (`auth_id` → `empresa_id`).
-- **Servidor gera** `id` (uuid), `numero` do PI (`PI-{n}` por sequence),
+- **Servidor gera** `id` (uuid), `numero` do PI (`PI-{n}` por contador),
   `criadoEm`, `atualizadoEm`, `atualizadoPor`, `link_token_version`. Se vierem
   no corpo, são **ignorados** (o front para de usar `crypto.randomUUID()` e
   `proximoNumero()`; passa a usar o que a resposta devolve).
@@ -159,7 +159,7 @@ Boas-vindas só usam campos do resumo.
 |---|---|---|---|
 | `GET /interno/processos` | query: `status`, `clienteId`, `busca`, `limite` (padrão 100, máx. 200), `cursor` | `{ itens: ProcessoResumo[], proximoCursor?: string }` | `busca` aceita número com ou sem hífen (`PI-123`, `pi123`, `123`), mesma regra de `normalizarNumeroPi()`. Ordenação fixa: `criadoEm` desc, `id`. |
 | `GET /interno/processos/{id}` | | `ProcessoImportacao` | `404` se não existe. |
-| `POST /interno/processos` | `{ clienteId, modal }` | `201` + `ProcessoImportacao` | O servidor gera `id`, `numero` (`PI-{n}` por sequence), `status: "aberto"`, datas. `clienteId` precisa ser empresa **ativa** com relacionamento `cliente`, senão `422`. **[AUD]** |
+| `POST /interno/processos` | `{ clienteId, modal }` | `201` + `ProcessoImportacao` | O servidor gera `id`, `numero` (`PI-{n}` por contador), `status: "aberto"`, datas. `clienteId` precisa ser empresa **ativa** com relacionamento `cliente`, senão `422`. **[AUD]** |
 | `PATCH /interno/processos/{id}` | Parcial, campos abaixo | `ProcessoImportacao` | Ver lista aceita. `atualizadoEm` opcional (versão esperada). **[AUD]** quando mexe em datas de numerário e `numeroDi`. |
 | `POST /interno/processos/{id}/status` | `{ status }` | `ProcessoImportacao` | Transição de estágio. **[DECISÃO]** fica fora do `PATCH` por ser o evento mais auditado e o ponto onde regras de "campo obrigatório por status" vão morar. Hoje aceita qualquer `PiStatus` (como o front). **[AUD]** |
 
@@ -258,10 +258,7 @@ Soft delete em ambos. Não há `DELETE`.
 
 ### 2.4 Catálogo de tributos (`TributoCatalogo`)
 
-**[DOMÍNIO]** `TributoCatalogo` não tem `id` em `domain.ts` (a chave é o
-`nome`), mas a tabela `tributos_catalogo` tem. O contrato abaixo usa `id`;
-precisa adicionar `id: string` ao tipo. Sem isso, o caminho teria de levar o
-nome codificado na URL.
+O catálogo é identificado por `TributoCatalogo.id`.
 
 | Método e rota | Corpo | Resposta | Notas |
 |---|---|---|---|
@@ -290,7 +287,7 @@ se o desenvolvedor deve poder tudo, basta remover a restrição no handler.
 | Método e rota | Corpo | Resposta | Notas |
 |---|---|---|---|
 | `GET /interno/preferencias` | | `PreferenciasSistema` | |
-| `PUT /interno/preferencias` | `{ separadorNumeroPi }` | `PreferenciasSistema` | Enum `SeparadorNumeroPi`. Só afeta exibição; o `numero` guardado é sempre `PI-{n}`. |
+| `PUT /interno/preferencias` | `{ separadorNumeroPi?, proximoNumeroPi? }` | `PreferenciasSistema` | `separadorNumeroPi` só afeta exibição; o `numero` guardado é sempre `PI-{n}`. `proximoNumeroPi` menor que o maior PI + 1: `422`. |
 | `GET /interno/empresa-config` | | `EmpresaConfig` | `logoHorizontalUrl` e `iconeUrl` são rotas da API que servem a imagem. |
 | `PATCH /interno/empresa-config` | parcial: `nome`, `razaoSocial`, `cnpj`, `responsavel`, `endereco`, `email`, `telefone`, `dadosBancarios: { banco, agencia, conta, pix }` | `EmpresaConfig` | **[AUD]**: dados bancários são o dado mais sensível exposto ao portal; grava valor anterior e novo. `logoHorizontalUrl`/`iconeUrl` não entram aqui. |
 | `POST /interno/empresa-config/imagens/{logo\|icone}` | `multipart/form-data` com a imagem | `EmpresaConfig` | Só PNG, JPG ou WebP (SVG rejeitado, docs/06). |

@@ -8,12 +8,12 @@ import type {
 } from '@/types/domain'
 
 export const TRIBUTOS_CATALOGO_PADRAO: TributoCatalogo[] = [
-  { nome: 'Frete Internacional e Taxas', ativo: true, padrao: true },
-  { nome: 'IPI', ativo: true, padrao: true },
-  { nome: 'PIS', ativo: true, padrao: true },
-  { nome: 'COFINS', ativo: true, padrao: true },
-  { nome: 'Taxa Siscomex', ativo: true, padrao: true },
-  { nome: 'ICMS', ativo: true, padrao: true },
+  { id: 'trib-1', nome: 'Frete Internacional e Taxas', ativo: true, padrao: true },
+  { id: 'trib-2', nome: 'IPI', ativo: true, padrao: true },
+  { id: 'trib-3', nome: 'PIS', ativo: true, padrao: true },
+  { id: 'trib-4', nome: 'COFINS', ativo: true, padrao: true },
+  { id: 'trib-5', nome: 'Taxa Siscomex', ativo: true, padrao: true },
+  { id: 'trib-6', nome: 'ICMS', ativo: true, padrao: true },
 ]
 
 export const empresas: Empresa[] = [
@@ -208,6 +208,7 @@ export const usuarios: Usuario[] = [
 
 export const preferenciasSistemaPadrao: PreferenciasSistema = {
   separadorNumeroPi: 'hifen',
+  proximoNumeroPi: 1,
 }
 
 export const empresaConfigPadrao: EmpresaConfig = {

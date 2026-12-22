@@ -26,7 +26,7 @@ export function TributosCatalogoProvider({ children }: { children: ReactNode }) 
           ? atual
           : atual.map((t) => (t === existente ? { ...t, ativo: true } : t))
       }
-      return [...atual, { nome: valor, ativo: true, padrao: false }]
+      return [...atual, { id: crypto.randomUUID(), nome: valor, ativo: true, padrao: false }]
     })
   }
 

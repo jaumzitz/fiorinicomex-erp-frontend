@@ -55,7 +55,7 @@ para montar o cabeçalho do Numerário e a identidade visual do app (logo,
 |---|---|---|
 | `nome`, `razaoSocial`, `cnpj`, `responsavel`, `endereco`, `email`, `telefone` | string | dados institucionais |
 | `dadosBancarios` | `DadosBancarios` (`banco`, `agencia`, `conta`, `pix`, todos string) | exibidos no rodapé do Numerário |
-| `logoHorizontalUrl?`, `iconeUrl?` | string | hoje são object URLs locais (upload não persiste); no back-end viram caminhos de arquivo no servidor |
+| `logoHorizontalUrl?`, `iconeUrl?` | string | hoje são object URLs locais (upload não persiste); no banco ficam os caminhos dos arquivos (`logo_horizontal_caminho`, `icone_caminho`) e a URL é montada pela API |
 
 ## `PreferenciasSistema`
 
@@ -67,6 +67,7 @@ Gerenciada por `PreferenciasContext` (`usePreferencias()`), tela em
 | Campo | Tipo | Observação |
 |---|---|---|
 | `separadorNumeroPi` | `SeparadorNumeroPi` (`'hifen'` \| `'nenhum'`) | controla só a **exibição** do número do PI (`PI-123` vs `PI123`) — o valor armazenado em `ProcessoImportacao.numero` nunca muda, é sempre `PI-{sequência}` |
+| `proximoNumeroPi` | number | número que o próximo PI vai receber, para continuar uma numeração existente (ex.: ao instalar no computador do cliente). Nunca vale menos que o maior PI + 1. No banco não fica em `preferencias_sistema`: é `pi_contador.ultimo_numero + 1` |
 
 Formatação e normalização ficam em `src/lib/numero-pi.ts`:
 - `formatarNumeroPi(numero, separador)` — transforma o valor canônico para
@@ -101,9 +102,9 @@ Espelham os CHECKs de `configuracao_seguranca`.
 
 Rótulos e unidades: `CAMPO_CONFIGURACAO_SEGURANCA_LABELS` e
 `CAMPO_CONFIGURACAO_SEGURANCA_UNIDADES`; lista de campos em
-`CAMPOS_CONFIGURACAO_SEGURANCA`. `link_otp`, `link_acessos` e `auditoria` são
-só infraestrutura (ver [04-schema-banco.md](04-schema-banco.md)), sem tipo em
-`domain.ts`.
+`CAMPOS_CONFIGURACAO_SEGURANCA`. `auditoria` é só infraestrutura (ver
+[04-schema-banco.md](04-schema-banco.md)), sem tipo em `domain.ts`. O link por
+PI e o OTP não existem na etapa local; os parâmetros continuam gravados.
 
 ## `Usuario`
 
@@ -121,14 +122,11 @@ Tela própria em `/admin/usuarios` (`UsuariosContext` / `useUsuarios()`), com
 listagem (tabela no desktop, cards no mobile), criação, edição e
 inativar/ativar — mesmo padrão de `EmpresasCadastradasContext`.
 
-**Isso ainda não é autenticação.** A Fase 1 não tem login funcional: existe
-uma tela `/login` e um card de usuário no rodapé do menu lateral, mas ambos
-são **casca de UI** — o usuário exibido ali é a constante `USUARIO_LOGADO`
-em `src/components/layout/Sidebar.tsx`, independente da tabela de usuários
-gerida em `/admin/usuarios`, e o "logout" só navega para `/login`. A
-operação é de uma pessoa só; múltiplos usuários com login de verdade é uma
-necessidade futura, não confirmada. Ligar as duas coisas (autenticação real
-+ esta tela de gestão) é trabalho da Fase 2.
+**Isso ainda não é autenticação.** A sessão do front é um mock
+(`src/lib/auth/`) e, na etapa local, o login fica desligado: há um usuário
+administrador fixo, criado pela migração de dados iniciais
+([09-implantacao-local.md](09-implantacao-local.md)). `usuarios.auth_id` fica
+vazio até existir login de verdade.
 
 ## `ProcessoImportacao` (o PI — entidade central)
 
@@ -196,7 +194,7 @@ entidade com identidade própria para comportar quantidade e edição in-place.
 
 | Campo | Tipo | Observação |
 |---|---|---|
-| `id` | string (uuid) | gerado no front (`crypto.randomUUID()`) — no banco vira `gen_random_uuid()` |
+| `id` | string (uuid) | hoje gerado no front (`crypto.randomUUID()`); com o programa local, gerado por ele — o banco não tem default |
 | `nome` | string | texto livre, pode estar vazio enquanto a linha acabou de ser criada |
 | `quantidade` | number | número solto, a unidade é o campo separado abaixo |
 | `unidadeMedida` | `UnidadeMedida` (`'kg'` \| `'unidade'` \| `'caixa'` \| `'tonelada'` \| `'litro'` \| `'m3'`) | implementado 2026-09-27, default `'unidade'`. Espelha `processo_produtos.unidade_medida` no schema |
@@ -234,7 +232,8 @@ tributo/despesa sugeridas ao preencher `ItemTributo.descricao`.
 
 | Campo | Tipo | Observação |
 |---|---|---|
-| `nome` | string | chave natural — hoje usado como identificador (não há `id` separado no front) |
+| `id` | string (uuid) | identificador (acrescentado 2026-12-22) |
+| `nome` | string | único sem diferenciar maiúsculas; o `TributosCatalogoContext` mockado ainda identifica o item por ele |
 | `ativo` | boolean | soft delete — item inativo some das sugestões mas nunca é removido |
 | `padrao` | boolean | entra automaticamente em todo numerário novo (ver `criarNumerario()` em `ProcessoDrawer.tsx`) — filtra por `padrao && ativo`. Alternado pelo botão "Padrão" em `/admin/tributos`. Um item recém-criado nasce com `padrao: false`; o usuário decide explicitamente marcá-lo |
 
@@ -267,8 +266,14 @@ ICMS*.
 | `tamanhoBytes` | number | `>= 0` (CHECK no banco) |
 | `enviadoEm` | string (data) | exibido na linha do anexo |
 | `visivelNoPortal` | boolean | **default `false`**, igual comentário, mesmos rótulos |
-| `url` | string \| undefined | hoje é um `URL.createObjectURL()` local (não sobrevive a reload); no back-end vira uma rota de download da API. Quando presente, o nome do arquivo vira link de abrir e aparece o botão de download; a miniatura quadrada da linha mostra a imagem quando a extensão é de imagem |
+| `url` | string \| undefined | hoje é um `URL.createObjectURL()` local (não sobrevive a reload); no back-end vira uma rota de download da API (no banco fica `anexos.caminho_arquivo`). Quando presente, o nome do arquivo vira link de abrir e aparece o botão de download; a miniatura quadrada da linha mostra a imagem quando a extensão é de imagem |
 
 Diferente de comentários, **anexo é excluído de verdade** (`removerAnexo`,
 sem soft delete), atrás de um diálogo de confirmação. Ao ligar o back-end, essa
-exclusão precisa remover também o objeto no bucket.
+exclusão precisa remover também o arquivo em disco.
+
+## Como fica no banco
+
+Dinheiro, câmbio e quantidade são `number` aqui e inteiros escalados no SQLite;
+`criadoEm`, `atualizadoEm` e `enviadoEm` são datas aqui e instantes UTC lá.
+Ver [04-schema-banco.md](04-schema-banco.md).
