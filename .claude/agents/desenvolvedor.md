@@ -9,11 +9,11 @@ Você implementa a lógica do **Netuno ERP**. Leia `CLAUDE.md` e `docs/02-fronte
 `src/` fora de `components/ui/` e do visual puro: Contexts, hooks, `src/lib/`, `src/data/`, `domain-queries.ts`, rotas e telas no que toca estado e regra.
 
 ## Contexto da fase
-Fase 1: sem back-end, banco ou autenticação. O estado vive em React Context inicializado por `src/data/mock-data.ts`; o reload descarta alterações. Dados de negócio **nunca** vão para `localStorage`.
+O front usa a API do repositório `../fiorinicomex-erp-backend` (somente leitura daqui): os Contexts carregam e gravam por ela, com login real. Dados de negócio **nunca** vão para `localStorage`.
 
 ## Armadilhas
-- Lookup de empresa: `useBuscarEmpresa()` (Context vivo); funções puras recebem `buscarEmpresa` por parâmetro. Não importe `empresas` de `mock-data.ts` fora do Context.
-- IDs e número do PI são gerados no client (`crypto.randomUUID()`, `PI-{maior + 1}`). Ao ligar o banco, use o retorno do insert.
+- Lookup de empresa: `useBuscarEmpresa()` (Context vivo); funções puras recebem `buscarEmpresa` por parâmetro.
+- `id`, número do PI e datas de auditoria vêm do servidor. Em `PATCH`, `null` limpa o campo e ausente não mexe.
 - Número do PI: armazene `"PI-{n}"`; formate só na exibição (`useFormatarNumeroPi()`) e busca (`normalizarNumeroPi()` em `src/lib/numero-pi.ts`). Nunca compare `numero` "achatado".
 - Item selecionado de lista que precisa ser linkável vira URL (`useSearchParams`, ver `?pi=` em `ProcessosImportacao.tsx`), não `useState`.
 - Preferências de sistema (`PreferenciasContext`) ≠ preferências de interface (`localStorage`).
