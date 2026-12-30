@@ -30,7 +30,7 @@ src/
     ui/            # primitivas estilo shadcn (button, input, select, sheet, dialog, table, context-menu, ...)
     layout/         # AppLayout, Sidebar, MobileTopBar, MobileTabBar, OfflineBanner, PageHeader
     RotaProtegida.tsx   # layout route: anônimo -> /login?next=..., papel insuficiente -> "Acesso restrito"
-    processos/      # tabela/cards/kanban de PIs + configuração de colunas + AbaAnexos
+    processos/      # tabela/cards/kanban de PIs + configuração de colunas + AbaAnexos + DialogoAuditoria (logs do PI)
     CarregamentoDados.tsx / TelasCarga.tsx  # carga inicial, "Servidor indisponível"
     Avisos.tsx          # falhas de gravação, por cima de qualquer tela
     InputSalvavel.tsx   # input que grava ao sair do campo
@@ -47,11 +47,13 @@ src/
     use-estado-atual.ts   # useState com ref, para as escritas em fila
     use-online-status.ts  # window online/offline, usado pelo OfflineBanner
     use-envio-acesso.ts   # envio/erro dos formulários de acesso
+    use-auditoria.ts      # logs de auditoria do PI, paginados por cursor
   lib/
     api/cliente.ts       # cliente HTTP tipado (fetch): base /api com cookie, ErroApi, 401 -> sair(), timeout, sem retry
     api/dados.ts         # carga inicial dos Contexts
     api/gravacao.ts      # fila de escrita por entidade e mensagens de falha
     avisos.ts            # fila de avisos (fora do React)
+    auditoria.ts         # rótulos e formatação dos eventos de auditoria
     auth/                # ProvedorAutenticacao (interface), provedor-api, ?next= seguro
     date.ts             # formatação de datas
     domain-queries.ts    # consultas derivadas (contagens, próximos embarques, etc.) — candidatas a virar queries SQL/RPC

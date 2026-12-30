@@ -63,6 +63,9 @@ export function gravar<T>(
   })
 }
 
+/** Espera as escritas já pedidas para a entidade, para uma leitura que precisa vê-las. */
+export const aguardarFila = (chave: string) => filas.get(chave) ?? Promise.resolve()
+
 /** Marca os campos do numerário de um PI, para não liberar com valor não salvo. */
 export const grupoNumerario = (processoId: string) => `numerario:${processoId}`
 

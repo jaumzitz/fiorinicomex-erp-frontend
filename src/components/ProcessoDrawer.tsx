@@ -52,6 +52,7 @@ import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/StatusBadge'
 import { NumerarioPreview } from '@/components/NumerarioPreview'
 import { AbaAnexos } from '@/components/processos/AbaAnexos'
+import { DialogoAuditoria } from '@/components/processos/DialogoAuditoria'
 import { formatarData } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -387,6 +388,7 @@ export function ProcessoDrawer({
     // Um comentário digitado para um PI não pode ir parar em outro.
     setNovoComentario('')
     setComentarioVisivel(false)
+    setAuditoriaAberto(false)
   }, [processo?.id])
 
   function alternarSecao(chave: string) {
@@ -608,6 +610,17 @@ export function ProcessoDrawer({
                 <SheetDescription>{cliente?.nomeFantasia}</SheetDescription>
               </div>
               <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  title="Logs de auditoria"
+                  aria-label="Logs de auditoria"
+                  onClick={() => setAuditoriaAberto(true)}
+                >
+                  <History className="size-4" />
+                </Button>
                 <Select
                   value={processo.status}
                   onValueChange={(v) => alterarStatus(processo.id, v as PiStatus)}
@@ -754,22 +767,11 @@ export function ProcessoDrawer({
           </DialogContent>
         </Dialog>
 
-        <Dialog open={auditoriaAberto} onOpenChange={setAuditoriaAberto}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Logs de auditoria</DialogTitle>
-              <DialogDescription>
-                Histórico de alterações do numerário (quem mudou o quê e quando).
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col items-center gap-2 py-8 text-center">
-              <Construction className="text-muted-foreground size-8" />
-              <p className="text-muted-foreground text-sm">
-                As alterações já são registradas no banco; a consulta ainda não tem tela.
-              </p>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <DialogoAuditoria
+          processo={processo}
+          open={auditoriaAberto}
+          onOpenChange={setAuditoriaAberto}
+        />
 
         <Dialog open={emailAberto} onOpenChange={setEmailAberto}>
           <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
@@ -1295,18 +1297,7 @@ export function ProcessoDrawer({
                     <Undo className="size-4" />
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8"
-                  title="Logs de auditoria"
-                  onClick={() => setAuditoriaAberto(true)}
-                >
-                  <History className="size-4" />
-                </Button>
-
-                {(numerarioEmDigitacao || numerarioVisivelParaCliente) && (
+                {(numerarioEmDigitacao || numerarioAguardandoPagamento) && (
                   <div className="bg-border hidden h-5 w-px sm:block" />
                 )}
 

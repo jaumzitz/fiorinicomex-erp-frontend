@@ -102,9 +102,24 @@ Espelham os CHECKs de `configuracao_seguranca`.
 
 Rótulos e unidades: `CAMPO_CONFIGURACAO_SEGURANCA_LABELS` e
 `CAMPO_CONFIGURACAO_SEGURANCA_UNIDADES`; lista de campos em
-`CAMPOS_CONFIGURACAO_SEGURANCA`. `auditoria` é só infraestrutura (ver
-[04-schema-banco.md](04-schema-banco.md)), sem tipo em `domain.ts`. O link por
-PI e o OTP ainda não existem; os parâmetros já são gravados.
+`CAMPOS_CONFIGURACAO_SEGURANCA`. O link por PI e o OTP ainda não existem; os
+parâmetros já são gravados.
+
+## `EventoAuditoria` (logs do PI)
+
+Somente leitura: a API grava os eventos e `GET
+/interno/processos/{id}/auditoria` os devolve em páginas (`PaginaAuditoria`:
+`itens`, do mais recente ao mais antigo, e `proximoCursor`, opaco).
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `id` | string (uuid) | |
+| `criadoEm` | string (instante ISO) | exibido em `America/Sao_Paulo` |
+| `acao` | string | rótulos em `ACAO_AUDITORIA_LABELS`; ação desconhecida aparece com o nome cru |
+| `entidade` | `'processos'` \| `'comentarios'` \| `'anexos'` | |
+| `entidadeId` | string \| null | |
+| `autor` | `{ id, nome, papel }` \| null | `null` = "Sistema" |
+| `mudancas` | `MudancaAuditoria[]` | `{ campo, antes, depois }`; o formato do valor depende do campo (`src/lib/auditoria.ts`) |
 
 ## `Usuario`
 

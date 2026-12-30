@@ -236,6 +236,71 @@ export interface Numerario {
   status: NumerarioStatus
 }
 
+/**
+ * Ações da auditoria do PI que o front conhece. A API pode gravar ações novas,
+ * por isso `EventoAuditoria.acao` é `string`.
+ */
+export const ACOES_AUDITORIA = [
+  'processo.criado',
+  'processo.status_alterado',
+  'processo.atualizado',
+  'numerario.gravado',
+  'numerario.liberado',
+  'numerario.liberacao_desfeita',
+  'numerario.enviado',
+  'numerario.pago',
+  'numerario.excluido',
+  'comentario.visibilidade_alterada',
+  'anexo.enviado',
+  'anexo.visibilidade_alterada',
+  'anexo.excluido',
+] as const
+
+export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]
+
+export const ACAO_AUDITORIA_LABELS: Record<AcaoAuditoria, string> = {
+  'processo.criado': 'PI criado',
+  'processo.status_alterado': 'Status alterado',
+  'processo.atualizado': 'Dado atualizado',
+  'numerario.gravado': 'Numerário salvo',
+  'numerario.liberado': 'Numerário liberado',
+  'numerario.liberacao_desfeita': 'Liberação do numerário desfeita',
+  'numerario.enviado': 'Numerário enviado',
+  'numerario.pago': 'Numerário pago',
+  'numerario.excluido': 'Numerário excluído',
+  'comentario.visibilidade_alterada': 'Visibilidade de comentário no portal alterada',
+  'anexo.enviado': 'Anexo enviado',
+  'anexo.visibilidade_alterada': 'Visibilidade de anexo no portal alterada',
+  'anexo.excluido': 'Anexo excluído',
+}
+
+export interface MudancaAuditoria {
+  /** Nome interno do campo (`camelCase`). */
+  campo: string
+  /** `null` quando não havia valor. O formato depende do campo. */
+  antes: unknown
+  depois: unknown
+}
+
+export interface EventoAuditoria {
+  id: string
+  /** Instante ISO 8601, do servidor. */
+  criadoEm: string
+  acao: string
+  entidade: 'processos' | 'comentarios' | 'anexos'
+  entidadeId: string | null
+  /** `null` = ação do sistema. O papel é o da época da ação. */
+  autor: { id: string; nome: string; papel: PapelUsuario } | null
+  mudancas: MudancaAuditoria[]
+}
+
+/** Página da auditoria do PI, do mais recente ao mais antigo. */
+export interface PaginaAuditoria {
+  itens: EventoAuditoria[]
+  /** Opaco; `null` na última página. */
+  proximoCursor: string | null
+}
+
 export const SEPARADORES_NUMERO_PI = ['hifen', 'nenhum'] as const
 
 export type SeparadorNumeroPi = (typeof SEPARADORES_NUMERO_PI)[number]

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { api, urlApi } from '@/lib/api/cliente'
 import { avisar } from '@/lib/avisos'
 import { formatarData } from '@/lib/date'
+import { formatarTamanho } from '@/lib/utils'
 import { useProcessos } from '@/store/ProcessosContext'
 import type { Anexo, ProcessoImportacao, TiposAnexoAceitos } from '@/types/domain'
 
@@ -33,11 +34,6 @@ function useTiposAceitos() {
   }, [])
 
   return tipos
-}
-
-function tamanho(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`
 }
 
 function AnexoRow({
@@ -112,7 +108,7 @@ function AnexoRow({
           </a>
         )}
         <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <span>{tamanho(anexo.tamanhoBytes)}</span>
+          <span>{formatarTamanho(anexo.tamanhoBytes)}</span>
           <span>·</span>
           <span>{formatarData(anexo.enviadoEm)}</span>
         </div>
