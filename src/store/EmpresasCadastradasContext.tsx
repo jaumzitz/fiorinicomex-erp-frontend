@@ -1,97 +1,146 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
-import { empresas as empresasIniciais } from '@/data/mock-data'
+import { useEstadoAtual } from '@/hooks/use-estado-atual'
+import { api } from '@/lib/api/cliente'
+import { corpoPatch, ErroDeTela, gravar } from '@/lib/api/gravacao'
 import type { ContatoEmpresa, Empresa, TipoRelacionamentoEmpresa } from '@/types/domain'
+
+/** Campos que o `PATCH /empresas/{id}` aceita. `null` (ou `undefined` explícito) limpa. */
+export type PatchEmpresa = {
+  [C in
+    | 'nomeFantasia'
+    | 'razaoSocial'
+    | 'tiposRelacionamento'
+    | 'estrangeira'
+    | 'cnpj'
+    | 'taxId'
+    | 'pais'
+    | 'site'
+    | 'telefone'
+    | 'email']?: Empresa[C] | null
+}
+
+type PatchContato = Partial<Pick<ContatoEmpresa, 'nome' | 'telefone' | 'email'>>
 
 interface EmpresasCadastradasContextValue {
   empresas: Empresa[]
+  /** `null` se não foi criada (o usuário já foi avisado). */
   criarEmpresa: (dados: {
     nomeFantasia: string
     razaoSocial: string
     tiposRelacionamento: TipoRelacionamentoEmpresa[]
     estrangeira: boolean
     cnpj?: string
-  }) => Empresa
-  atualizarEmpresa: (id: string, patch: Partial<Empresa>) => void
-  alternarAtivoEmpresa: (id: string) => void
-  adicionarContato: (empresaId: string) => void
-  atualizarContato: (empresaId: string, contatoId: string, patch: Partial<ContatoEmpresa>) => void
-  inativarContato: (empresaId: string, contatoId: string) => void
+  }) => Promise<Empresa | null>
+  /** Acha o exportador pelo nome ou o cadastra; `null` se não deu. */
+  obterOuCriarExportador: (nome: string) => Promise<Empresa | null>
+  // As escritas devolvem `false` quando nada foi gravado.
+  atualizarEmpresa: (
+    id: string,
+    patch: PatchEmpresa | ((atual: Empresa) => PatchEmpresa),
+  ) => Promise<boolean>
+  alternarAtivoEmpresa: (id: string) => Promise<boolean>
+  adicionarContato: (empresaId: string) => Promise<boolean>
+  atualizarContato: (empresaId: string, contatoId: string, patch: PatchContato) => Promise<boolean>
+  inativarContato: (empresaId: string, contatoId: string) => Promise<boolean>
 }
 
 const EmpresasCadastradasContext = createContext<EmpresasCadastradasContextValue | null>(null)
 
-export function EmpresasCadastradasProvider({ children }: { children: ReactNode }) {
-  const [empresas, setEmpresas] = useState<Empresa[]>(empresasIniciais)
+const rota = (id: string) => `/interno/empresas/${encodeURIComponent(id)}`
 
-  function criarEmpresa(dados: {
-    nomeFantasia: string
-    razaoSocial: string
-    tiposRelacionamento: TipoRelacionamentoEmpresa[]
-    estrangeira: boolean
-    cnpj?: string
-  }) {
-    const nova: Empresa = {
-      id: crypto.randomUUID(),
-      contatos: [],
-      ativo: true,
-      ...dados,
-    }
-    setEmpresas((atual) => [nova, ...atual])
+export function EmpresasCadastradasProvider({
+  inicial,
+  children,
+}: {
+  inicial: Empresa[]
+  children: ReactNode
+}) {
+  const [empresas, atual, mudarEmpresas] = useEstadoAtual(inicial)
+
+  const substituir = (nova: Empresa) =>
+    mudarEmpresas((lista) => lista.map((e) => (e.id === nova.id ? nova : e)))
+
+  async function escrever(
+    id: string,
+    tarefa: (empresa: Empresa) => Promise<Empresa>,
+  ): Promise<boolean> {
+    const resultado = await gravar(
+      id,
+      async () => {
+        const empresa = atual.current.find((e) => e.id === id)
+        if (empresa) substituir(await tarefa(empresa))
+        return true
+      },
+      async () => substituir(await api.get<Empresa>(rota(id))),
+    )
+    return resultado === true
+  }
+
+  async function criar(dados: Parameters<EmpresasCadastradasContextValue['criarEmpresa']>[0]) {
+    const nova = await api.post<Empresa>('/interno/empresas', dados)
+    mudarEmpresas((lista) => [nova, ...lista])
     return nova
   }
 
-  function atualizarEmpresa(id: string, patch: Partial<Empresa>) {
-    setEmpresas((atual) => atual.map((e) => (e.id === id ? { ...e, ...patch } : e)))
-  }
+  // Criações numa fila só: duas saídas do mesmo campo não duplicam o exportador.
+  const criarEmpresa: EmpresasCadastradasContextValue['criarEmpresa'] = (dados) =>
+    gravar('empresas:nova', () => criar(dados))
 
-  function alternarAtivoEmpresa(id: string) {
-    setEmpresas((atual) => atual.map((e) => (e.id === id ? { ...e, ativo: !e.ativo } : e)))
-  }
+  const obterOuCriarExportador = (nome: string) =>
+    gravar('empresas:nova', async () => {
+      const mesmos = atual.current.filter(
+        (e) =>
+          e.tiposRelacionamento.includes('exportador') &&
+          e.nomeFantasia.toLowerCase() === nome.toLowerCase(),
+      )
+      const ativo = mesmos.find((e) => e.ativo)
+      if (ativo) return ativo
+      if (mesmos.length > 0) {
+        throw new ErroDeTela(
+          `O exportador "${mesmos[0].nomeFantasia}" está inativo. Reative no cadastro de empresas.`,
+        )
+      }
+      return criar({
+        nomeFantasia: nome,
+        razaoSocial: nome,
+        tiposRelacionamento: ['exportador'],
+        estrangeira: true,
+      })
+    })
 
-  function adicionarContato(empresaId: string) {
-    setEmpresas((atual) =>
-      atual.map((e) =>
-        e.id === empresaId
-          ? { ...e, contatos: [...e.contatos, { id: crypto.randomUUID(), nome: '', ativo: true }] }
-          : e,
-      ),
+  const atualizarEmpresa: EmpresasCadastradasContextValue['atualizarEmpresa'] = (id, patch) =>
+    escrever(id, (empresa) =>
+      api.patch<Empresa>(rota(id), corpoPatch(typeof patch === 'function' ? patch(empresa) : patch)),
     )
-  }
 
-  function atualizarContato(empresaId: string, contatoId: string, patch: Partial<ContatoEmpresa>) {
-    setEmpresas((atual) =>
-      atual.map((e) =>
-        e.id === empresaId
-          ? {
-              ...e,
-              contatos: e.contatos.map((c) => (c.id === contatoId ? { ...c, ...patch } : c)),
-            }
-          : e,
-      ),
+  const alternarAtivoEmpresa = (id: string) =>
+    escrever(id, (empresa) =>
+      api.post<Empresa>(`${rota(id)}/${empresa.ativo ? 'inativar' : 'reativar'}`),
     )
-  }
 
-  function inativarContato(empresaId: string, contatoId: string) {
-    setEmpresas((atual) =>
-      atual.map((e) =>
-        e.id === empresaId
-          ? {
-              ...e,
-              contatos: e.contatos.map((c) =>
-                c.id === contatoId ? { ...c, ativo: false } : c,
-              ),
-            }
-          : e,
-      ),
+  const rotaContato = (empresaId: string, contatoId: string) =>
+    `${rota(empresaId)}/contatos/${encodeURIComponent(contatoId)}`
+
+  const adicionarContato = (empresaId: string) =>
+    escrever(empresaId, () => api.post<Empresa>(`${rota(empresaId)}/contatos`))
+
+  const atualizarContato = (empresaId: string, contatoId: string, patch: PatchContato) =>
+    escrever(empresaId, () =>
+      api.patch<Empresa>(rotaContato(empresaId, contatoId), corpoPatch(patch)),
     )
-  }
+
+  const inativarContato = (empresaId: string, contatoId: string) =>
+    escrever(empresaId, () =>
+      api.post<Empresa>(`${rotaContato(empresaId, contatoId)}/inativar`),
+    )
 
   return (
     <EmpresasCadastradasContext.Provider
       value={{
         empresas,
         criarEmpresa,
+        obterOuCriarExportador,
         atualizarEmpresa,
         alternarAtivoEmpresa,
         adicionarContato,

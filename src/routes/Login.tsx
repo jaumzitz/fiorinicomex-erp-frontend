@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 
 import { EtapaCadastroTotp } from '@/components/auth/EtapaCadastroTotp'
@@ -8,12 +7,8 @@ import { EtapaCodigosRecuperacao } from '@/components/auth/EtapaCodigosRecuperac
 import { EtapaEsqueciSenha } from '@/components/auth/EtapaEsqueciSenha'
 import { EtapaSenha } from '@/components/auth/EtapaSenha'
 import { TelaAcesso } from '@/components/auth/TelaAcesso'
+import { TelaCarregando, TelaIndisponivel } from '@/components/TelasCarga'
 import type { CadastroTotp, EtapaLogin } from '@/lib/auth/provedor'
-import {
-  MOCK_CODIGO_RECUSADO,
-  MOCK_EMAIL_PRIMEIRO_ACESSO,
-  MOCK_SENHA_RECUSADA,
-} from '@/lib/auth/provedor-mock'
 import { caminhoInternoSeguro } from '@/lib/auth/redirecionamento'
 import { useAuth } from '@/store/AuthContext'
 
@@ -23,7 +18,7 @@ type Passo =
   | { nome: 'codigos'; codigos: string[] }
 
 export default function Login() {
-  const { status, falhaAoSair, cancelarLogin } = useAuth()
+  const { status, falhaAoSair, sessaoExpirada, cancelarLogin, tentarNovamente } = useAuth()
   const [searchParams] = useSearchParams()
   const [passo, setPasso] = useState<Passo>({ nome: 'senha' })
   const [email, setEmail] = useState('')
@@ -35,14 +30,8 @@ export default function Login() {
   }
 
   // Restaurando a sessão: não pisca o formulário para quem já está logado.
-  if (status === 'carregando') {
-    return (
-      <div role="status" className="text-muted-foreground flex h-dvh items-center justify-center gap-2 text-sm">
-        <Loader2 className="size-4 animate-spin" />
-        Carregando...
-      </div>
-    )
-  }
+  if (status === 'carregando') return <TelaCarregando />
+  if (status === 'indisponivel') return <TelaIndisponivel aoTentarDeNovo={tentarNovamente} />
 
   function avancar(etapa: EtapaLogin) {
     setAviso(null)
@@ -62,17 +51,13 @@ export default function Login() {
         <TelaAcesso
           titulo="Entrar no Netuno ERP"
           descricao="Acesse com seu e-mail e senha para continuar"
-          dicaSimulacao={
-            <>
-              Qualquer senha serve, menos "{MOCK_SENHA_RECUSADA}". Primeiro acesso:{' '}
-              <span className="break-words">{MOCK_EMAIL_PRIMEIRO_ACESSO}</span>.
-            </>
-          }
         >
-          {(aviso || falhaAoSair) && (
+          {(aviso || falhaAoSair || sessaoExpirada) && (
             <p role="status" className="bg-muted rounded-md px-3 py-2 text-sm">
               {aviso ??
-                'Não foi possível encerrar a sessão no servidor. Com a conexão restabelecida, entre e saia novamente.'}
+                (falhaAoSair
+                  ? 'Não foi possível encerrar a sessão no servidor. Com a conexão restabelecida, entre e saia novamente.'
+                  : 'Sua sessão expirou. Entre novamente.')}
             </p>
           )}
           <EtapaSenha
@@ -98,11 +83,6 @@ export default function Login() {
               ? 'Informe um dos seus códigos de recuperação'
               : 'Informe o código do seu app autenticador'
           }
-          dicaSimulacao={
-            recuperacao
-              ? 'Qualquer código no formato XXXXX-XXXXX serve.'
-              : `Qualquer código de 6 dígitos serve, menos ${MOCK_CODIGO_RECUSADO}.`
-          }
         >
           <EtapaCodigo
             // Trocar de modo limpa o campo e o erro.
@@ -121,7 +101,6 @@ export default function Login() {
         <TelaAcesso
           titulo="Ative a verificação em duas etapas"
           descricao="Obrigatória no primeiro acesso"
-          dicaSimulacao={`Não precisa cadastrar a chave: qualquer código de 6 dígitos serve, menos ${MOCK_CODIGO_RECUSADO}.`}
         >
           <EtapaCadastroTotp
             chave={passo.chave}
@@ -145,7 +124,6 @@ export default function Login() {
         <TelaAcesso
           titulo="Recuperar senha"
           descricao="Enviaremos um link para definir uma nova senha"
-          dicaSimulacao="Nenhum e-mail é enviado."
         >
           <EtapaEsqueciSenha
             email={email}

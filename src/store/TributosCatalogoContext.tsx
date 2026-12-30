@@ -1,46 +1,83 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
-import { TRIBUTOS_CATALOGO_PADRAO } from '@/data/mock-data'
+import { useEstadoAtual } from '@/hooks/use-estado-atual'
+import { api } from '@/lib/api/cliente'
+import { gravar } from '@/lib/api/gravacao'
 import type { TributoCatalogo } from '@/types/domain'
 
 interface TributosCatalogoContextValue {
   tributosCatalogo: TributoCatalogo[]
-  adicionarTributoCatalogo: (nome: string) => void
-  alternarAtivoTributoCatalogo: (nome: string) => void
-  alternarPadraoTributoCatalogo: (nome: string) => void
+  // `false` quando nada foi gravado.
+  adicionarTributoCatalogo: (nome: string) => Promise<boolean>
+  alternarAtivoTributoCatalogo: (nome: string) => Promise<boolean>
+  alternarPadraoTributoCatalogo: (nome: string) => Promise<boolean>
 }
 
 const TributosCatalogoContext = createContext<TributosCatalogoContextValue | null>(null)
 
-export function TributosCatalogoProvider({ children }: { children: ReactNode }) {
-  const [tributosCatalogo, setTributosCatalogo] =
-    useState<TributoCatalogo[]>(TRIBUTOS_CATALOGO_PADRAO)
+const ROTA = '/interno/tributos-catalogo'
+
+export function TributosCatalogoProvider({
+  inicial,
+  children,
+}: {
+  inicial: TributoCatalogo[]
+  children: ReactNode
+}) {
+  const [tributosCatalogo, atual, mudarCatalogo] = useEstadoAtual(inicial)
+
+  const guardar = (tributo: TributoCatalogo) =>
+    mudarCatalogo((lista) =>
+      lista.some((t) => t.id === tributo.id)
+        ? lista.map((t) => (t.id === tributo.id ? tributo : t))
+        : [...lista, tributo],
+    )
+
+  async function escrever(tarefa: () => Promise<TributoCatalogo | null>) {
+    const resultado = await gravar(
+      'tributos',
+      async () => {
+        const tributo = await tarefa()
+        if (tributo) guardar(tributo)
+        return true
+      },
+      async () => {
+        const lista = await api.get<TributoCatalogo[]>(ROTA)
+        mudarCatalogo(() => lista)
+      },
+    )
+    return resultado === true
+  }
+
+  const porNome = (nome: string) =>
+    atual.current.find((t) => t.nome.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR'))
 
   function adicionarTributoCatalogo(nome: string) {
     const valor = nome.trim()
-    if (!valor) return
-    setTributosCatalogo((atual) => {
-      const existente = atual.find((t) => t.nome.toLowerCase() === valor.toLowerCase())
-      if (existente) {
-        return existente.ativo
-          ? atual
-          : atual.map((t) => (t === existente ? { ...t, ativo: true } : t))
-      }
-      return [...atual, { id: crypto.randomUUID(), nome: valor, ativo: true, padrao: false }]
+    return escrever(async () => {
+      // Já cadastrado e ativo (o caso comum ao escolher no numerário): nada a fazer.
+      if (!valor || porNome(valor)?.ativo) return null
+      return api.post<TributoCatalogo>(ROTA, { nome: valor })
     })
   }
 
-  function alternarAtivoTributoCatalogo(nome: string) {
-    setTributosCatalogo((atual) =>
-      atual.map((t) => (t.nome === nome ? { ...t, ativo: !t.ativo } : t)),
-    )
-  }
+  const alternarAtivoTributoCatalogo = (nome: string) =>
+    escrever(async () => {
+      const t = porNome(nome)
+      if (!t) return null
+      return api.post<TributoCatalogo>(
+        `${ROTA}/${encodeURIComponent(t.id)}/${t.ativo ? 'inativar' : 'reativar'}`,
+      )
+    })
 
-  function alternarPadraoTributoCatalogo(nome: string) {
-    setTributosCatalogo((atual) =>
-      atual.map((t) => (t.nome === nome ? { ...t, padrao: !t.padrao } : t)),
-    )
-  }
+  const alternarPadraoTributoCatalogo = (nome: string) =>
+    escrever(async () => {
+      const t = porNome(nome)
+      if (!t) return null
+      return api.patch<TributoCatalogo>(`${ROTA}/${encodeURIComponent(t.id)}`, {
+        padrao: !t.padrao,
+      })
+    })
 
   return (
     <TributosCatalogoContext.Provider

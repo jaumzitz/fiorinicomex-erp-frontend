@@ -1,11 +1,30 @@
-import { Building2, ChevronRight, Image, Landmark, Receipt, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react'
+import {
+  Building2,
+  ChevronRight,
+  Image,
+  Landmark,
+  Paperclip,
+  Receipt,
+  ShieldCheck,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
+import { useAuth } from '@/store/AuthContext'
+import type { PapelUsuario } from '@/types/domain'
 
-const SECOES_ADMIN: { to: string; icon: LucideIcon; titulo: string; descricao: string }[] = [
+const SECOES_ADMIN: {
+  to: string
+  icon: LucideIcon
+  titulo: string
+  descricao: string
+  /** Ausente = qualquer usuário. Só UX: a API é quem barra. */
+  papeis?: PapelUsuario[]
+}[] = [
   {
     to: '/admin/empresa',
     icon: Building2,
@@ -37,6 +56,13 @@ const SECOES_ADMIN: { to: string; icon: LucideIcon; titulo: string; descricao: s
     descricao: 'Quem tem acesso ao sistema',
   },
   {
+    to: '/admin/anexos',
+    icon: Paperclip,
+    titulo: 'Anexos',
+    descricao: 'Tipos de arquivo aceitos e tamanho máximo',
+    papeis: ['admin'],
+  },
+  {
     to: '/admin/preferencias',
     icon: SlidersHorizontal,
     titulo: 'Preferências do sistema',
@@ -51,6 +77,9 @@ const SECOES_ADMIN: { to: string; icon: LucideIcon; titulo: string; descricao: s
 ]
 
 export default function Admin() {
+  const { papel } = useAuth()
+  const secoes = SECOES_ADMIN.filter((s) => !s.papeis || (papel && s.papeis.includes(papel)))
+
   return (
     <div>
       <PageHeader
@@ -59,7 +88,7 @@ export default function Admin() {
       />
 
       <div className="grid grid-cols-1 gap-4 px-4 py-6 sm:grid-cols-2 sm:px-8">
-        {SECOES_ADMIN.map((secao) => (
+        {secoes.map((secao) => (
           <Link key={secao.to} to={secao.to}>
             <Card className="h-full transition-colors hover:bg-accent/40">
               <CardContent className="flex items-start gap-4">

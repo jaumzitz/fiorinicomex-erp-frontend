@@ -5,7 +5,7 @@ import { CampoImagem } from '@/components/admin/CampoImagem'
 import { useEmpresaConfig } from '@/store/EmpresaConfigContext'
 
 export default function AdminIdentidade() {
-  const { empresa, atualizarEmpresa } = useEmpresaConfig()
+  const { empresa, enviarImagem, removerImagem } = useEmpresaConfig()
 
   return (
     <div>
@@ -26,21 +26,20 @@ export default function AdminIdentidade() {
             <div className="flex max-w-lg flex-col gap-5">
               <CampoImagem
                 label="Logo horizontal"
-                descricao="Usado no cabeçalho do Numerário e em outros documentos gerados."
+                descricao="Aparece na tela de login e no cabeçalho do Numerário. PNG, JPG ou WebP, até 2 MB e 4096 px."
                 url={empresa.logoHorizontalUrl}
-                onSelecionar={(file) =>
-                  atualizarEmpresa({ logoHorizontalUrl: URL.createObjectURL(file) })
-                }
+                onEnviar={(arquivo) => enviarImagem('logo', arquivo)}
+                onRemover={() => removerImagem('logo')}
               />
               <CampoImagem
                 label="Ícone"
-                descricao="Usado no menu lateral e como favicon do sistema."
+                descricao="Usado no menu lateral. PNG, JPG ou WebP, até 2 MB e 1024 px."
                 url={empresa.iconeUrl}
-                onSelecionar={(file) => atualizarEmpresa({ iconeUrl: URL.createObjectURL(file) })}
+                onEnviar={(arquivo) => enviarImagem('icone', arquivo)}
+                onRemover={() => removerImagem('icone')}
               />
               <p className="text-muted-foreground text-xs">
-                Upload local por enquanto — o armazenamento real das imagens entra
-                quando o back-end for integrado.
+                As duas imagens são públicas: a tela de login as lê antes de haver sessão.
               </p>
             </div>
           </CardContent>

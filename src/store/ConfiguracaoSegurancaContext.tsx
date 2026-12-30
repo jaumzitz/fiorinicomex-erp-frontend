@@ -1,42 +1,69 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
+import { useEstadoAtual } from '@/hooks/use-estado-atual'
+import { api } from '@/lib/api/cliente'
+import { gravar } from '@/lib/api/gravacao'
 import {
   validarConfiguracaoSeguranca,
   type ErrosConfiguracaoSeguranca,
 } from '@/lib/configuracao-seguranca'
-import { CONFIGURACAO_SEGURANCA_PADRAO, type ConfiguracaoSeguranca } from '@/types/domain'
+import type { ConfiguracaoSeguranca } from '@/types/domain'
 
-/** `ok: true` quando aplicou; `ok: false` com erros por campo quando rejeitou (nada é alterado). */
+/**
+ * `ok: false` quando nada foi alterado: `erros` traz os limites recusados aqui;
+ * vazio quando o servidor não gravou (o usuário já foi avisado).
+ */
 export type ResultadoAtualizacaoSeguranca =
-  | { ok: true }
+  | { ok: true; configuracao: ConfiguracaoSeguranca }
   | { ok: false; erros: ErrosConfiguracaoSeguranca }
 
 interface ConfiguracaoSegurancaContextValue {
   configuracao: ConfiguracaoSeguranca
-  atualizarConfiguracao: (parcial: Partial<ConfiguracaoSeguranca>) => ResultadoAtualizacaoSeguranca
-  restaurarPadrao: () => void
+  atualizarConfiguracao: (
+    parcial: Partial<ConfiguracaoSeguranca>,
+  ) => Promise<ResultadoAtualizacaoSeguranca>
+  restaurarPadrao: () => Promise<ConfiguracaoSeguranca | null>
 }
 
 const ConfiguracaoSegurancaContext = createContext<ConfiguracaoSegurancaContextValue | null>(null)
 
-export function ConfiguracaoSegurancaProvider({ children }: { children: ReactNode }) {
-  const [configuracao, setConfiguracao] = useState<ConfiguracaoSeguranca>(
-    CONFIGURACAO_SEGURANCA_PADRAO,
-  )
+const ROTA = '/interno/configuracao-seguranca'
 
-  function atualizarConfiguracao(
+export function ConfiguracaoSegurancaProvider({
+  inicial,
+  children,
+}: {
+  inicial: ConfiguracaoSeguranca
+  children: ReactNode
+}) {
+  const [configuracao, , mudarConfiguracao] = useEstadoAtual(inicial)
+
+  const escrever = (tarefa: () => Promise<ConfiguracaoSeguranca>) =>
+    gravar(
+      'configuracao-seguranca',
+      async () => {
+        const nova = await tarefa()
+        mudarConfiguracao(() => nova)
+        return nova
+      },
+      async () => {
+        const salva = await api.get<ConfiguracaoSeguranca>(ROTA)
+        mudarConfiguracao(() => salva)
+      },
+    )
+
+  async function atualizarConfiguracao(
     parcial: Partial<ConfiguracaoSeguranca>,
-  ): ResultadoAtualizacaoSeguranca {
+  ): Promise<ResultadoAtualizacaoSeguranca> {
     // A validação real é no servidor (e nos CHECKs do banco); aqui é só retorno imediato na UI.
     const erros = validarConfiguracaoSeguranca(parcial)
     if (Object.keys(erros).length > 0) return { ok: false, erros }
-    setConfiguracao((atual) => ({ ...atual, ...parcial, atualizadoEm: new Date().toISOString() }))
-    return { ok: true }
+    const nova = await escrever(() => api.patch<ConfiguracaoSeguranca>(ROTA, parcial))
+    return nova ? { ok: true, configuracao: nova } : { ok: false, erros: {} }
   }
 
-  function restaurarPadrao() {
-    setConfiguracao({ ...CONFIGURACAO_SEGURANCA_PADRAO, atualizadoEm: new Date().toISOString() })
-  }
+  const restaurarPadrao = () =>
+    escrever(() => api.post<ConfiguracaoSeguranca>(`${ROTA}/restaurar-padrao`))
 
   return (
     <ConfiguracaoSegurancaContext.Provider

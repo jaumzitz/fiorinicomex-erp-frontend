@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Outlet, Routes, Route } from 'react-router-dom'
 
+import { Avisos } from '@/components/Avisos'
+import { CarregamentoDados } from '@/components/CarregamentoDados'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { RotaProtegida } from '@/components/RotaProtegida'
 import { PAPEIS_ADMINISTRATIVOS } from '@/lib/auth/papeis'
@@ -24,30 +25,37 @@ import AdminTributos from '@/routes/admin/AdminTributos'
 import AdminUsuarios from '@/routes/admin/AdminUsuarios'
 import AdminPreferencias from '@/routes/admin/AdminPreferencias'
 import AdminSeguranca from '@/routes/admin/AdminSeguranca'
+import AdminAnexos from '@/routes/admin/AdminAnexos'
 import Login from '@/routes/Login'
 import RedefinirSenha from '@/routes/RedefinirSenha'
 
 /**
- * Providers de negócio. O `key` é o `idSessao` do Auth: ao sair, tudo é
- * remontado e o estado em memória do usuário anterior é descartado
- * (docs/06-seguranca.md, seção 5).
+ * Providers de negócio, só depois de os dados chegarem da API. O `key` é o
+ * `idSessao` do Auth: ao sair, tudo é remontado e o estado em memória do usuário
+ * anterior é descartado (docs/06-seguranca.md, seção 5).
  */
-function ProvedoresDeNegocio({ children }: { children: ReactNode }) {
+function DadosDeNegocio() {
   const { idSessao } = useAuth()
   return (
-    <EmpresaConfigProvider key={idSessao}>
-      <PreferenciasProvider>
-        <ConfiguracaoSegurancaProvider>
-          <ProcessosProvider>
-            <EmpresasCadastradasProvider>
-              <TributosCatalogoProvider>
-                <UsuariosProvider>{children}</UsuariosProvider>
-              </TributosCatalogoProvider>
-            </EmpresasCadastradasProvider>
-          </ProcessosProvider>
-        </ConfiguracaoSegurancaProvider>
-      </PreferenciasProvider>
-    </EmpresaConfigProvider>
+    <CarregamentoDados key={idSessao}>
+      {(dados) => (
+        <EmpresaConfigProvider inicial={dados.empresaConfig}>
+          <PreferenciasProvider inicial={dados.preferencias}>
+            <ConfiguracaoSegurancaProvider inicial={dados.configuracaoSeguranca}>
+              <ProcessosProvider inicial={dados.processos}>
+                <EmpresasCadastradasProvider inicial={dados.empresas}>
+                  <TributosCatalogoProvider inicial={dados.tributosCatalogo}>
+                    <UsuariosProvider inicial={dados.usuarios}>
+                      <Outlet />
+                    </UsuariosProvider>
+                  </TributosCatalogoProvider>
+                </EmpresasCadastradasProvider>
+              </ProcessosProvider>
+            </ConfiguracaoSegurancaProvider>
+          </PreferenciasProvider>
+        </EmpresaConfigProvider>
+      )}
+    </CarregamentoDados>
   )
 }
 
@@ -55,11 +63,11 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <ProvedoresDeNegocio>
-          <Routes>
-            <Route path="login" element={<Login />} />
-            <Route path="redefinir-senha" element={<RedefinirSenha />} />
-            <Route element={<RotaProtegida />}>
+        <Routes>
+          <Route path="login" element={<Login />} />
+          <Route path="redefinir-senha" element={<RedefinirSenha />} />
+          <Route element={<RotaProtegida />}>
+            <Route element={<DadosDeNegocio />}>
               <Route element={<AppLayout />}>
                 <Route index element={<Welcome />} />
                 <Route path="processos" element={<ProcessosImportacao />} />
@@ -76,10 +84,14 @@ function App() {
                   <Route path="admin/usuarios" element={<AdminUsuarios />} />
                   <Route path="admin/seguranca" element={<AdminSeguranca />} />
                 </Route>
+                <Route element={<RotaProtegida papeis={['admin']} />}>
+                  <Route path="admin/anexos" element={<AdminAnexos />} />
+                </Route>
               </Route>
             </Route>
-          </Routes>
-        </ProvedoresDeNegocio>
+          </Route>
+        </Routes>
+        <Avisos />
       </BrowserRouter>
     </AuthProvider>
   )

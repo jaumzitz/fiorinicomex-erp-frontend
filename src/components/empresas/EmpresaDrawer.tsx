@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Plus, Users, X } from 'lucide-react'
 
 import {
@@ -8,10 +9,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { EditableField } from '@/components/EditableField'
+import { InputSalvavel } from '@/components/InputSalvavel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
@@ -42,14 +43,27 @@ export function EmpresaDrawer({
 
   if (!empresa) return null
 
-  function patch(campo: keyof Empresa, valor: string) {
-    atualizarEmpresa(empresa!.id, { [campo]: valor })
+  type CampoTexto =
+    | 'nomeFantasia'
+    | 'razaoSocial'
+    | 'cnpj'
+    | 'taxId'
+    | 'pais'
+    | 'site'
+    | 'telefone'
+    | 'email'
+
+  function patch(campo: CampoTexto, valor: string) {
+    return atualizarEmpresa(empresa!.id, { [campo]: valor || null })
   }
 
   function alternarTipoRelacionamento(tipo: TipoRelacionamentoEmpresa, marcado: boolean) {
-    const atual = empresa!.tiposRelacionamento
-    const proximo = marcado ? [...atual, tipo] : atual.filter((t) => t !== tipo)
-    atualizarEmpresa(empresa!.id, { tiposRelacionamento: proximo })
+    // Calculado na hora de gravar: dois cliques seguidos não se desfazem.
+    void atualizarEmpresa(empresa!.id, ({ tiposRelacionamento: atual }) => ({
+      tiposRelacionamento: marcado
+        ? [...atual.filter((t) => t !== tipo), tipo]
+        : atual.filter((t) => t !== tipo),
+    }))
   }
 
   return (
@@ -86,6 +100,7 @@ export function EmpresaDrawer({
 
         <Separator />
 
+        <Fragment key={empresa.id}>
         <div className="flex flex-col gap-3 px-5 py-5">
           <Label className="text-muted-foreground text-xs font-normal">
             Tipo de relacionamento
@@ -109,12 +124,12 @@ export function EmpresaDrawer({
           <EditableField
             label="Nome fantasia"
             value={empresa.nomeFantasia}
-            onChange={(v) => patch('nomeFantasia', v)}
+            onSave={(v) => patch('nomeFantasia', v)}
           />
           <EditableField
             label="Razão social"
             value={empresa.razaoSocial}
-            onChange={(v) => patch('razaoSocial', v)}
+            onSave={(v) => patch('razaoSocial', v)}
           />
           <div className="col-span-2 flex flex-col gap-1">
             <Label className="text-muted-foreground text-xs font-normal">Empresa estrangeira</Label>
@@ -131,38 +146,38 @@ export function EmpresaDrawer({
               <EditableField
                 label="Tax ID"
                 value={empresa.taxId ?? ''}
-                onChange={(v) => patch('taxId', v)}
+                onSave={(v) => patch('taxId', v)}
               />
               <EditableField
                 label="País"
                 value={empresa.pais ?? ''}
-                onChange={(v) => patch('pais', v)}
+                onSave={(v) => patch('pais', v)}
               />
             </>
           ) : (
             <EditableField
               label="CNPJ"
               value={empresa.cnpj ?? ''}
-              onChange={(v) => patch('cnpj', v)}
+              onSave={(v) => patch('cnpj', v)}
             />
           )}
           <EditableField
             label="Site"
             type="url"
             value={empresa.site ?? ''}
-            onChange={(v) => patch('site', v)}
+            onSave={(v) => patch('site', v)}
           />
           <EditableField
             label="Telefone"
             type="tel"
             value={empresa.telefone ?? ''}
-            onChange={(v) => patch('telefone', v)}
+            onSave={(v) => patch('telefone', v)}
           />
           <EditableField
             label="E-mail"
             type="email"
             value={empresa.email ?? ''}
-            onChange={(v) => patch('email', v)}
+            onSave={(v) => patch('email', v)}
           />
         </div>
 
@@ -190,28 +205,25 @@ export function EmpresaDrawer({
                   key={c.id}
                   className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center"
                 >
-                  <Input
+                  <InputSalvavel
+                    aria-label="Nome do contato"
                     placeholder="Nome"
-                    value={c.nome}
-                    onChange={(e) =>
-                      atualizarContato(empresa.id, c.id, { nome: e.target.value })
-                    }
+                    valor={c.nome}
+                    aoSalvar={(nome) => atualizarContato(empresa.id, c.id, { nome })}
                     className="h-8 flex-1"
                   />
-                  <Input
+                  <InputSalvavel
+                    aria-label="Telefone do contato"
                     placeholder="Telefone"
-                    value={c.telefone ?? ''}
-                    onChange={(e) =>
-                      atualizarContato(empresa.id, c.id, { telefone: e.target.value })
-                    }
+                    valor={c.telefone ?? ''}
+                    aoSalvar={(v) => atualizarContato(empresa.id, c.id, { telefone: v })}
                     className="h-8 flex-1"
                   />
-                  <Input
+                  <InputSalvavel
+                    aria-label="E-mail do contato"
                     placeholder="E-mail"
-                    value={c.email ?? ''}
-                    onChange={(e) =>
-                      atualizarContato(empresa.id, c.id, { email: e.target.value })
-                    }
+                    valor={c.email ?? ''}
+                    aoSalvar={(v) => atualizarContato(empresa.id, c.id, { email: v })}
                     className="h-8 flex-1"
                   />
                   <Button
@@ -228,6 +240,7 @@ export function EmpresaDrawer({
             </ul>
           )}
         </div>
+        </Fragment>
       </SheetContent>
     </Sheet>
   )

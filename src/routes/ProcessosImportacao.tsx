@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Kanban, LayoutGrid, Plus, Search, Table2 } from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -27,8 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { empresas } from '@/data/mock-data'
-import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
+import { useBuscarEmpresa, useEmpresasCadastradas } from '@/store/EmpresasCadastradasContext'
 import { normalizarNumeroPi } from '@/lib/numero-pi'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
@@ -49,8 +48,6 @@ function visualizacaoInicial(): Visualizacao {
   const salvo = localStorage.getItem(CHAVE_VISUALIZACAO)
   return salvo === 'tabela' || salvo === 'cards' || salvo === 'kanban' ? salvo : 'tabela'
 }
-
-const clientes = empresas.filter((e) => e.tiposRelacionamento.includes('cliente'))
 
 function ComboboxCliente({
   value,
@@ -130,6 +127,8 @@ function ComboboxCliente({
 
 export default function ProcessosImportacao() {
   const { processos, criarProcesso } = useProcessos()
+  const { empresas } = useEmpresasCadastradas()
+  const clientes = empresas.filter((e) => e.ativo && e.tiposRelacionamento.includes('cliente'))
   const buscarEmpresa = useBuscarEmpresa()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -139,6 +138,7 @@ export default function ProcessosImportacao() {
   const [novoAberto, setNovoAberto] = useState(false)
   const [novoClienteId, setNovoClienteId] = useState('')
   const [novoModal, setNovoModal] = useState<Modal | ''>('')
+  const [criando, setCriando] = useState(false)
   const [visualizacao, setVisualizacao] = useState<Visualizacao>(visualizacaoInicial)
 
   useEffect(() => {
@@ -186,14 +186,17 @@ export default function ProcessosImportacao() {
     })
   }, [processos, busca, statusFiltro, clienteFiltro, buscarEmpresa])
 
-  function abrirProcesso(id: string) {
-    const processo = processos.find((p) => p.id === id)
-    if (!processo) return
+  function abrirNumero(numero: string) {
     setSearchParams((atual) => {
       const novo = new URLSearchParams(atual)
-      novo.set('pi', processo.numero)
+      novo.set('pi', numero)
       return novo
     })
+  }
+
+  function abrirProcesso(id: string) {
+    const processo = processos.find((p) => p.id === id)
+    if (processo) abrirNumero(processo.numero)
   }
 
   function abrirProcessoNovaAba(id: string) {
@@ -213,13 +216,17 @@ export default function ProcessosImportacao() {
     })
   }
 
-  function criar() {
-    if (!novoClienteId || !novoModal) return
-    const novo = criarProcesso({ clienteId: novoClienteId, modal: novoModal })
+  async function criar() {
+    if (!novoClienteId || !novoModal || criando) return
+    setCriando(true)
+    const novo = await criarProcesso({ clienteId: novoClienteId, modal: novoModal })
+    setCriando(false)
+    if (!novo) return
     setNovoAberto(false)
     setNovoClienteId('')
     setNovoModal('')
-    abrirProcesso(novo.id)
+    // O número é o que o servidor devolveu.
+    abrirNumero(novo.numero)
   }
 
   return (
@@ -304,6 +311,21 @@ export default function ProcessosImportacao() {
       </div>
 
       <div className="px-4 pb-8 sm:px-8">
+        {processos.length === 0 && (
+          <p className="bg-muted mb-3 rounded-md px-3 py-2 text-sm">
+            {clientes.length === 0 ? (
+              <>
+                Nenhum processo ainda. Primeiro{' '}
+                <Link to="/empresas" className="font-medium underline">
+                  cadastre uma empresa do tipo Cliente
+                </Link>
+                .
+              </>
+            ) : (
+              'Nenhum processo ainda. Crie o primeiro em "Novo Processo".'
+            )}
+          </p>
+        )}
         {visualizacaoEfetiva === 'tabela' && (
           <ProcessosTable
             processos={processosFiltrados}
@@ -352,6 +374,15 @@ export default function ProcessosImportacao() {
                   ))}
                 </SelectContent>
               </Select>
+              {clientes.length === 0 && (
+                <p className="text-muted-foreground text-xs">
+                  Nenhum cliente ativo.{' '}
+                  <Link to="/empresas" className="font-medium underline">
+                    Cadastre uma empresa do tipo Cliente
+                  </Link>{' '}
+                  antes de criar o processo.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -381,7 +412,10 @@ export default function ProcessosImportacao() {
             <Button variant="outline" onClick={() => setNovoAberto(false)}>
               Cancelar
             </Button>
-            <Button onClick={criar} disabled={!novoClienteId || !novoModal}>
+            <Button
+              onClick={() => void criar()}
+              disabled={criando || !novoClienteId || !novoModal}
+            >
               Criar processo
             </Button>
           </DialogFooter>

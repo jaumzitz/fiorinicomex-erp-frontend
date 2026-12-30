@@ -12,6 +12,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/store/AuthContext'
 import { useEmpresaConfig } from '@/store/EmpresaConfigContext'
+import { useUsuarios } from '@/store/UsuariosContext'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -72,8 +73,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
 export function SidebarUserCard() {
   const navigate = useNavigate()
-  const { usuario, sair } = useAuth()
-  if (!usuario) return null
+  const { usuario: daSessao, sair } = useAuth()
+  const { usuarios } = useUsuarios()
+  if (!daSessao) return null
+  // O nome editado em /admin/usuarios aparece sem recarregar.
+  const usuario = usuarios.find((u) => u.id === daSessao.id) ?? daSessao
   const iniciais = usuario.nome.slice(0, 2).toUpperCase()
 
   async function aoSair() {

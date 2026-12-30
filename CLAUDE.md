@@ -9,19 +9,16 @@ processos de importação para a **Fiorini Comex**, despachante aduaneira
 operada por uma pessoa só. Entidade central: o **PI (Processo de
 Importação)**.
 
-**Fase 1: front-end sobre dados mockados.** Não existe back-end nem banco, e a
-autenticação é um **mock** (sessão e rotas protegidas funcionam, mas o
-provedor ignora a senha). Todo o estado vive em React Context inicializado por
-`src/data/mock-data.ts`, e um reload descarta as alterações. A Fase 2 ainda
-não começou. Implantação decidida: **VPS Hostinger** (API Node + PostgreSQL),
-ver `docs/08-implantacao-vps.md`; a AWS foi descartada por custo e a opção
-**local** foi avaliada e abandonada em 2026-12-22. Princípios de segurança em
-`docs/06-seguranca.md`; parâmetros em `/admin/seguranca` (mock na Fase 1).
+**O front está ligado à API** (desde 2026-12-29): login com TOTP e dados no
+PostgreSQL, pelo back-end em `../fiorinicomex-erp-backend`. Não há modo mock:
+para usar o app é preciso o back-end rodando. Implantação decidida: **VPS
+Hostinger** (API Node + PostgreSQL); a AWS foi descartada por custo e a opção
+**local** foi avaliada e abandonada em 2026-12-22.
 
 ## Comandos
 
 ```bash
-npm run dev                # Vite em http://localhost:5173
+npm run dev                # Vite em http://localhost:5173, /api vai para :3000
 npx tsc -b --noEmit        # type-check (mais rápido que o build)
 npm run lint               # oxlint
 npm run build              # tsc -b && vite build
@@ -44,8 +41,13 @@ mexer em modelo de dados ou criar telas:
 - `docs/08-implantacao-vps.md` — implantação no VPS Hostinger
 - `fiorini-comex-contexto.md` — requisitos originais do cliente
 
+O **back-end** fica em repositório separado (`../fiorinicomex-erp-backend`),
+que passa a ser a fonte de verdade de schema, contrato, segurança e
+implantação. As cópias aqui (`db/`, `docs/04`, `06`, `07`, `08`) estão
+congeladas: não as edite.
+
 **Mantenha esses documentos em dia.** Mudou o modelo de domínio? Atualize
-`03`, `04` e a migração SQL na mesma leva.
+`03` aqui e o schema no repositório do back-end.
 
 ## Convenções
 
@@ -54,7 +56,8 @@ mexer em modelo de dados ou criar telas:
   `camelCase` no front, `snake_case` no banco. Não traduza para inglês.
 - `src/types/domain.ts` é a **única fonte de verdade** do modelo. Enums são
   arrays `as const` + um `Record` de labels ao lado.
-- Datas são strings `YYYY-MM-DD` (`src/lib/date.ts`), exibidas como `dd/mm/aaaa`.
+- Datas são strings `YYYY-MM-DD` (`src/lib/date.ts`), exibidas como `dd/mm/aaaa`;
+  `criadoEm`, `atualizadoEm` e `enviadoEm` são instantes ISO do servidor.
 - Estilo: Tailwind v4 com utilities; use `cn()` (`src/lib/utils.ts`) para
   compor classes condicionais. Primitivas de UI em `src/components/ui/` são
   shadcn/ui escritas à mão — **não rode o CLI do shadcn** (dá `EPERM` no
@@ -87,21 +90,22 @@ mexer em modelo de dados ou criar telas:
   scroll de documento ao criar telas.
 - **Sessão: `AuthContext` fica no topo, sessão em cookie `httpOnly`.** O
   `AuthProvider` (`src/store/AuthContext.tsx`, hook `useAuth()`) delega a um
-  `ProvedorAutenticacao` (`src/lib/auth/`): `api` (padrão em produção; a API
-  ainda não existe) ou `mock`, que aceita qualquer senha (padrão em dev, abre
-  autenticado; `VITE_AUTH_MODE=mock-login` inicia anônimo, ver
-  `.env.example`). O front não tem token; nada de sessão, senha ou segredo TOTP
-  em `localStorage`, URL ou log. Os providers de negócio (`App.tsx`)
-  levam `key={idSessao}`: `sair()` os remonta e descarta o estado em memória.
-  Guardas de rota (`RotaProtegida`) são só UX; a autorização real é da API.
+  `ProvedorAutenticacao` (`src/lib/auth/provedor-api.ts`). O front não tem
+  token; nada de sessão, senha ou segredo TOTP em `localStorage`, URL ou log. Os
+  providers de negócio (`App.tsx`) levam `key={idSessao}`: `sair()` os remonta e
+  descarta o estado em memória. Guardas de rota (`RotaProtegida`) são só UX; a
+  autorização real é da API.
 - **Chamadas à API passam por `src/lib/api/cliente.ts`** (`api.get/post/...`):
   base `/api` com cookie, 401 em rota interna dispara `sair()`, sem retry, sem
-  log de corpo/token. Ainda não é usado pelos Contexts.
+  log de corpo/token.
+- **Escritas dos Contexts passam por `gravar()`** (`src/lib/api/gravacao.ts`):
+  fila por entidade, sem valor otimista, falha visível. Campo de texto usa
+  `InputSalvavel`/`useRascunho` (grava ao sair, não a cada tecla). Num `PATCH`,
+  `null` limpa e ausente mantém.
 - **Lookup de empresa/cliente**: use `useBuscarEmpresa()`
   (`EmpresasCadastradasContext`), que lê o estado vivo. Funções puras que
   precisam resolver empresa (`colunas.ts`, `countByCliente`) recebem o
-  `buscarEmpresa` como parâmetro. Não importe `empresas` de `mock-data.ts`
-  fora do Context.
+  `buscarEmpresa` como parâmetro.
 - **Radix escuta Escape em `document`, fase de captura**: `stopPropagation`
   num campo aninhado não impede o Sheet/Dialog de fechar. Use
   `onEscapeKeyDown` + `preventDefault()` no `SheetContent`/`DialogContent`
@@ -110,8 +114,7 @@ mexer em modelo de dados ou criar telas:
   em `useState` (o primeiro `pointermove` pode ler estado velho), e envolva
   `setPointerCapture`/`releasePointerCapture` em `try/catch` — eles lançam
   `InvalidPointerId` e a exceção aborta o arraste em silêncio.
-- **IDs e número do PI são gerados no client** (`crypto.randomUUID()`,
-  `PI-{maior + 1}`). Ao ligar o banco, passe a usar o que o insert retorna.
+- **IDs e número do PI vêm do servidor**: use o que a API devolve.
 - **Número do PI: armazenamento ≠ exibição.** `processo.numero` é sempre
   `"PI-{n}"`; o separador configurável em `/admin/preferencias` só formata
   na hora de exibir (`useFormatarNumeroPi()`) e de buscar
@@ -129,7 +132,6 @@ mexer em modelo de dados ou criar telas:
 
 ## Fora de escopo por enquanto
 
-Autenticação real no servidor (o front está pronto; falta a API), upload real de anexos, geração do numerário em PDF, envio de
-e-mail (exceção na Fase 2: convite, recuperação de senha e OTP do link do PI) e o portal
-do cliente. Todos estão detalhados como pendências em
-`docs/02-frontend.md`.
+Geração do numerário em PDF, envio de e-mail (exceção na Fase 2: convite,
+recuperação de senha e OTP do link do PI) e o portal do cliente. As pendências
+estão em `docs/02-frontend.md`.

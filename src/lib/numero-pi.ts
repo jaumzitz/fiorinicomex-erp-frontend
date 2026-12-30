@@ -18,11 +18,6 @@ export function menorNumeroPiLivre(numeros: string[]): number {
   }, 1)
 }
 
-/** Número do próximo PI: o configurado em preferências, se ainda estiver livre. */
-export function calcularProximoNumeroPi(numeros: string[], configurado: number): number {
-  return Math.max(configurado, menorNumeroPiLivre(numeros))
-}
-
 /**
  * Normaliza um número de PI (ou um termo de busca) removendo hífen/espaços
  * e caixa, para que "PI-123", "pi123" e "123" comparem como equivalentes

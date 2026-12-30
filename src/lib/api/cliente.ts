@@ -1,6 +1,7 @@
 /**
- * Cliente HTTP da API (Fase 2). Por enquanto só a autenticação o usa: os
- * Contexts ainda são mock. Contrato proposto em docs/07-contrato-api.md.
+ * Cliente HTTP da API. O contrato é o do repositório do back-end
+ * (`docs/07-contrato-api.md` de lá). As escritas dos Contexts passam por
+ * `./gravacao`.
  *
  * Regras (docs/06-seguranca.md):
  * - a sessão interna é um cookie `httpOnly` enviado pelo navegador (mesma
@@ -52,6 +53,8 @@ export class ErroApi extends Error {
   readonly campos?: CampoInvalido[]
   /** Mensagem técnica do servidor. SÓ PARA LOG, nunca para a interface. */
   readonly detalhe?: string
+  /** `Retry-After` de um 429, em segundos. */
+  readonly aguardeSegundos?: number
 
   constructor(init: {
     tipo: TipoErroApi
@@ -60,6 +63,7 @@ export class ErroApi extends Error {
     codigo?: string
     campos?: CampoInvalido[]
     detalhe?: string
+    aguardeSegundos?: number
   }) {
     super(init.mensagem)
     this.name = 'ErroApi'
@@ -68,7 +72,16 @@ export class ErroApi extends Error {
     this.codigo = init.codigo
     this.campos = init.campos
     this.detalhe = init.detalhe
+    this.aguardeSegundos = init.aguardeSegundos
   }
+}
+
+/** A API está parada ou inalcançável (o proxy responde 5xx sem o nosso corpo). */
+export function servidorForaDoAr(erro: unknown) {
+  return (
+    erro instanceof ErroApi &&
+    (erro.tipo === 'rede' || (erro.status >= 500 && erro.codigo === undefined))
+  )
 }
 
 interface ConfiguracaoCliente {
@@ -104,6 +117,11 @@ export interface OpcoesRequisicao {
 
 function urlBase() {
   return (import.meta.env.VITE_API_URL?.trim() || BASE_PADRAO).replace(/\/+$/, '')
+}
+
+/** URL de uma rota da API para usar direto em `<a href>` e `<img src>` (cookie de sessão). */
+export function urlApi(caminho: string) {
+  return urlBase() + caminho
 }
 
 function montarUrl(base: string, caminho: string, params?: OpcoesRequisicao['params']) {
@@ -164,7 +182,10 @@ async function requisitar<T>(
   const url = montarUrl(urlBase(), caminho, opcoes.params)
   const autenticada = opcoes.autenticada !== false
   const cabecalhos: Record<string, string> = { Accept: 'application/json' }
-  if (corpo !== undefined) cabecalhos['Content-Type'] = 'application/json'
+  // Em `FormData` (upload) quem define o `Content-Type`, com o `boundary`, é o navegador.
+  const formulario = corpo instanceof FormData
+  if (corpo !== undefined && !formulario) cabecalhos['Content-Type'] = 'application/json'
+  const conteudo = corpo === undefined ? undefined : formulario ? corpo : JSON.stringify(corpo)
 
   if (opcoes.token !== undefined) cabecalhos.Authorization = `Bearer ${opcoes.token}`
 
@@ -183,8 +204,12 @@ async function requisitar<T>(
     resposta = await fetch(url, {
       method: metodo,
       headers: cabecalhos,
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      body: conteudo,
       signal: controlador.signal,
+      // Uma escrita disparada ao fechar a aba termina mesmo sem a página. O navegador
+      // recusa `keepalive` com corpo acima de 64 KB (e, portanto, com arquivo).
+      keepalive:
+        metodo !== 'GET' && !formulario && (typeof conteudo !== 'string' || conteudo.length < 30_000),
       // Plano é mesma origem. Uma base em outra origem não recebe o cookie, de propósito.
       credentials: opcoes.token === undefined ? 'same-origin' : 'omit',
       cache: 'no-store',
@@ -222,6 +247,7 @@ async function requisitar<T>(
       codigo,
       campos,
       detalhe,
+      aguardeSegundos: Number(resposta.headers.get('Retry-After')) || undefined,
     })
   }
 

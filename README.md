@@ -10,13 +10,11 @@ Carregamento → Encerramento`.
 
 ## Estado atual
 
-**Fase 1 — front-end sobre dados mockados.** Todo o estado vive em React
-Context inicializado a partir de `src/data/mock-data.ts`; não existe back-end,
-banco nem autenticação, e um reload descarta as alterações da sessão.
-
-A Fase 2 (VPS Hostinger: Caddy + API Node + PostgreSQL, ver
-[`docs/08-implantacao-vps.md`](docs/08-implantacao-vps.md))
-é o próximo passo e já tem documentação preparatória em [`docs/`](docs/).
+**Front ligado à API.** Login com TOTP e dados gravados no PostgreSQL pelo
+back-end (`../fiorinicomex-erp-backend`). Para rodar: suba o back-end
+(`npm run db:migrate` e `npm run dev`, com o primeiro administrador criado por
+`npm run admin:criar`), depois `npm run dev` aqui e abra
+`http://localhost:5173`.
 
 ## Rodando
 

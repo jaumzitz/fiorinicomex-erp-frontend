@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   FileText,
   Plus,
   Check,
   Container,
-  Pencil,
-  Download,
   Boxes,
   Wallet,
   X,
@@ -33,6 +31,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { EditableField } from '@/components/EditableField'
+import { InputSalvavel } from '@/components/InputSalvavel'
 import { ModalIcon } from '@/components/ModalIcon'
 import { SecaoDrawer } from '@/components/SecaoDrawer'
 import { Badge } from '@/components/ui/badge'
@@ -52,10 +51,13 @@ import {
 import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/StatusBadge'
 import { NumerarioPreview } from '@/components/NumerarioPreview'
-import { hoje, formatarData } from '@/lib/date'
+import { AbaAnexos } from '@/components/processos/AbaAnexos'
+import { formatarData } from '@/lib/date'
 import { cn } from '@/lib/utils'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { useProcessos } from '@/store/ProcessosContext'
+import { grupoNumerario } from '@/lib/api/gravacao'
+import { useRascunho } from '@/hooks/use-rascunho'
+import { useProcessos, type TributoNaTela } from '@/store/ProcessosContext'
 import { useEmpresaConfig } from '@/store/EmpresaConfigContext'
 import { useBuscarEmpresa, useEmpresasCadastradas } from '@/store/EmpresasCadastradasContext'
 import { useTributosCatalogo } from '@/store/TributosCatalogoContext'
@@ -71,9 +73,7 @@ import {
   TIPO_CARGA_LABELS,
   UNIDADES_MEDIDA,
   UNIDADE_MEDIDA_LABELS,
-  type Anexo,
   type CanalParametrizacao,
-  type ItemTributo,
   type Modal,
   type Numerario,
   type NumerarioStatus,
@@ -83,129 +83,21 @@ import {
   type UnidadeMedida,
 } from '@/types/domain'
 
-function ehImagem(nomeArquivo: string) {
-  return /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(nomeArquivo)
-}
-
-function AnexoRow({
-  anexo,
-  onRename,
-  onToggleVisibilidade,
-  onExcluir,
-}: {
-  anexo: Anexo
-  onRename: (nome: string) => void
-  onToggleVisibilidade: (visivel: boolean) => void
-  onExcluir: () => void
-}) {
-  const [editando, setEditando] = useState(false)
-  const [nome, setNome] = useState(anexo.nomeArquivo)
-
-  function confirmar() {
-    const valor = nome.trim()
-    if (valor) onRename(valor)
-    else setNome(anexo.nomeArquivo)
-    setEditando(false)
-  }
-
-  return (
-    <li className="flex items-center gap-3 rounded-md border p-2 text-sm">
-      <div className="bg-muted flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border">
-        {anexo.url && ehImagem(anexo.nomeArquivo) ? (
-          <img src={anexo.url} alt="" className="size-full object-cover" />
-        ) : (
-          <FileText className="text-muted-foreground size-4" />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        {editando ? (
-          <Input
-            autoFocus
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            onBlur={confirmar}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') confirmar()
-              if (e.key === 'Escape') {
-                setNome(anexo.nomeArquivo)
-                setEditando(false)
-              }
-            }}
-            className="h-7"
-          />
-        ) : anexo.url ? (
-          <a
-            href={anexo.url}
-            target="_blank"
-            rel="noreferrer"
-            className="block w-full truncate hover:underline"
-          >
-            {anexo.nomeArquivo}
-          </a>
-        ) : (
-          <span className="block w-full truncate">{anexo.nomeArquivo}</span>
-        )}
-        <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <span>{(anexo.tamanhoBytes / 1024).toFixed(0)} KB</span>
-          <span>·</span>
-          <span>{formatarData(anexo.enviadoEm)}</span>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          title="Editar título"
-          onClick={() => setEditando(true)}
-          className="text-muted-foreground hover:text-foreground"
-        >
-          <Pencil className="size-4" />
-        </button>
-        {anexo.url && (
-          <a
-            href={anexo.url}
-            download={anexo.nomeArquivo}
-            title="Baixar"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Download className="size-4" />
-          </a>
-        )}
-        <button
-          type="button"
-          title="Excluir anexo"
-          onClick={onExcluir}
-          className="text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 className="size-4" />
-        </button>
-      </div>
-      <button
-        type="button"
-        className="shrink-0"
-        onClick={() => onToggleVisibilidade(!anexo.visivelNoPortal)}
-      >
-        <Badge
-          variant={anexo.visivelNoPortal ? 'default' : 'outline'}
-          className="cursor-pointer text-xs"
-        >
-          {anexo.visivelNoPortal ? 'Visível no portal' : 'Visível só para mim'}
-        </Badge>
-      </button>
-    </li>
-  )
-}
-
 function CampoMoeda({
   value,
-  onChange,
+  onSave,
+  rotulo,
   placeholder,
   disabled,
+  grupo,
   className,
 }: {
   value: number
-  onChange: (valor: number) => void
+  onSave: (valor: number) => Promise<boolean>
+  rotulo: string
   placeholder?: string
   disabled?: boolean
+  grupo?: string
   className?: string
 }) {
   return (
@@ -213,13 +105,16 @@ function CampoMoeda({
       <span className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm">
         R$
       </span>
-      <Input
+      <InputSalvavel
         type="number"
         step="0.01"
+        min={0}
+        aria-label={rotulo}
         placeholder={placeholder}
-        value={value || ''}
-        onChange={(e) => onChange(Number(e.target.value) || 0)}
+        valor={value ? String(value) : ''}
+        aoSalvar={(texto) => onSave(Number(texto) || 0)}
         disabled={disabled}
+        grupo={grupo}
         className="h-8 pl-9"
       />
     </div>
@@ -228,44 +123,32 @@ function CampoMoeda({
 
 function ComboBoxTexto({
   value,
-  onChange,
+  onSave,
   opcoesDisponiveis,
+  rotulo,
   placeholder,
   disabled,
+  grupo,
   permitirNovo,
-  aoCriarNovo,
   className,
 }: {
   value: string
-  onChange: (valor: string) => void
+  /** Chamado ao escolher, no Enter ou ao sair do campo; devolve `false` se não gravou. */
+  onSave: (valor: string) => Promise<boolean>
   opcoesDisponiveis: string[]
+  rotulo: string
   placeholder?: string
   disabled?: boolean
+  grupo?: string
   permitirNovo?: boolean
-  aoCriarNovo?: (valor: string) => void
   className?: string
 }) {
   const [aberto, setAberto] = useState(false)
   const [posicao, setPosicao] = useState<'baixo' | 'cima'>('baixo')
-  const [rascunho, setRascunho] = useState(value)
   const [digitou, setDigitou] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setRascunho(value)
-  }, [value])
-
-  useEffect(() => {
-    if (!aberto) return
-    function handleClickFora(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        confirmar(rascunho)
-      }
-    }
-    document.addEventListener('mousedown', handleClickFora)
-    return () => document.removeEventListener('mousedown', handleClickFora)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aberto, rascunho])
+  const campo = useRascunho(value, onSave, { desativado: disabled, grupo })
+  const rascunho = campo.valor
 
   const opcoes = digitou
     ? opcoesDisponiveis.filter((t) => t.toLowerCase().includes(rascunho.trim().toLowerCase()))
@@ -275,10 +158,9 @@ function ComboBoxTexto({
     (t) => t.toLowerCase() === rascunho.trim().toLowerCase(),
   )
 
-  function confirmar(valorFinal: string) {
-    const limpo = valorFinal.trim()
-    onChange(limpo)
-    if (limpo) aoCriarNovo?.(limpo)
+  function escolher(valor: string) {
+    campo.mudar(valor)
+    campo.confirmar()
     setAberto(false)
   }
 
@@ -295,6 +177,8 @@ function ComboBoxTexto({
   return (
     <div ref={containerRef} className={cn('relative', className)}>
       <Input
+        aria-label={rotulo}
+        aria-invalid={campo.falhou || undefined}
         placeholder={placeholder}
         value={rascunho}
         disabled={disabled}
@@ -303,20 +187,26 @@ function ComboBoxTexto({
           abrir()
         }}
         onChange={(e) => {
-          setRascunho(e.target.value)
+          campo.mudar(e.target.value)
           setDigitou(true)
           abrir()
+        }}
+        onBlur={() => {
+          setAberto(false)
+          campo.confirmar()
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
-            confirmar(rascunho)
+            escolher(rascunho.trim())
           }
         }}
-        className="h-8"
+        className={cn('h-8', campo.falhou && 'border-destructive text-destructive')}
       />
       {aberto && (opcoes.length > 0 || (permitirNovo && rascunho.trim() && !jaExiste)) && (
         <div
+          // Clicar numa opção não pode tirar o foco (e gravar o texto pela metade).
+          onMouseDown={(e) => e.preventDefault()}
           className={cn(
             'bg-popover absolute left-0 z-20 max-h-48 w-full overflow-auto rounded-md border py-1 shadow-md',
             posicao === 'baixo' ? 'top-full mt-1' : 'bottom-full mb-1',
@@ -326,7 +216,7 @@ function ComboBoxTexto({
             <button
               key={op}
               type="button"
-              onClick={() => confirmar(op)}
+              onClick={() => escolher(op)}
               className="hover:bg-accent block w-full px-3 py-1.5 text-left text-sm"
             >
               {op}
@@ -335,7 +225,7 @@ function ComboBoxTexto({
           {permitirNovo && rascunho.trim() && !jaExiste && (
             <button
               type="button"
-              onClick={() => confirmar(rascunho)}
+              onClick={() => escolher(rascunho.trim())}
               className="hover:bg-accent text-muted-foreground block w-full px-3 py-1.5 text-left text-sm"
             >
               Adicionar "{rascunho.trim()}"
@@ -401,16 +291,20 @@ export function ProcessoDrawer({
     adicionarComentario,
     atualizarComentario,
     inativarComentario,
-    adicionarAnexos,
-    atualizarAnexo,
-    removerAnexo,
     alternarFornecedorCotado,
     definirFornecedorAceito,
     adicionarProduto,
     atualizarProduto,
     removerProduto,
+    criarNumerario,
+    alterarNumerario,
+    excluirNumerario,
+    liberarNumerario,
+    desfazerLiberacaoNumerario,
+    registrarPagamentoNumerario,
+    registrarEnvioNumerario,
   } = useProcessos()
-  const { empresas, criarEmpresa } = useEmpresasCadastradas()
+  const { empresas, obterOuCriarExportador } = useEmpresasCadastradas()
   const buscarEmpresa = useBuscarEmpresa()
   const { tributosCatalogo, adicionarTributoCatalogo } = useTributosCatalogo()
   const { empresa: empresaConfig } = useEmpresaConfig()
@@ -424,10 +318,9 @@ export function ProcessoDrawer({
   const [emailDestinoCustom, setEmailDestinoCustom] = useState('')
   const [emailAssunto, setEmailAssunto] = useState('')
   const [emailCorpo, setEmailCorpo] = useState('')
-  const [anexoParaExcluir, setAnexoParaExcluir] = useState<Anexo | null>(null)
   const [novoComentario, setNovoComentario] = useState('')
   const [comentarioVisivel, setComentarioVisivel] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [enviandoComentario, setEnviandoComentario] = useState(false)
 
   const [secoesAbertas, setSecoesAbertas] = useState<Record<string, boolean>>(SECOES_PADRAO)
   const [abaAtiva, setAbaAtiva] = useState<AbaDrawer>('processo')
@@ -491,6 +384,9 @@ export function ProcessoDrawer({
   useEffect(() => {
     setSecoesAbertas(SECOES_PADRAO)
     setAbaAtiva('processo')
+    // Um comentário digitado para um PI não pode ir parar em outro.
+    setNovoComentario('')
+    setComentarioVisivel(false)
   }, [processo?.id])
 
   function alternarSecao(chave: string) {
@@ -526,30 +422,36 @@ export function ProcessoDrawer({
   const maritimo = processo.modal === 'maritimo'
   const nomesTributosAtivos = tributosCatalogo.filter((t) => t.ativo).map((t) => t.nome)
 
-  function patch(campo: keyof ProcessoImportacao, valor: string) {
-    atualizarProcesso(processo!.id, { [campo]: valor || undefined })
+  type CampoTexto =
+    | 'referenciaCliente'
+    | 'origem'
+    | 'destino'
+    | 'navio'
+    | 'previsaoEmbarque'
+    | 'previsaoChegada'
+    | 'hblHawb'
+    | 'conhecimentoEmbarque'
+    | 'dataLiberacaoMapa'
+    | 'dataChegada'
+    | 'dataPresencaCarga'
+    | 'numerarioEnviadoEm'
+    | 'numerarioPagoEm'
+    | 'numeroDi'
+    | 'dataCi'
+    | 'dataSiscargo'
+    | 'dataIcms'
+    | 'dataEncerramento'
+
+  function patch(campo: CampoTexto, valor: string) {
+    return atualizarProcesso(processo!.id, { [campo]: valor || null })
   }
 
-  function selecionarExportador(nome: string) {
+  async function selecionarExportador(nome: string) {
     const limpo = nome.trim()
-    if (!limpo) {
-      atualizarProcesso(processo!.id, { exportadorId: undefined })
-      return
-    }
-    const existente = empresas.find(
-      (e) => e.tiposRelacionamento.includes('exportador') && e.nomeFantasia.toLowerCase() === limpo.toLowerCase(),
-    )
-    if (existente) {
-      atualizarProcesso(processo!.id, { exportadorId: existente.id })
-      return
-    }
-    const nova = criarEmpresa({
-      nomeFantasia: limpo,
-      razaoSocial: limpo,
-      tiposRelacionamento: ['exportador'],
-      estrangeira: true,
-    })
-    atualizarProcesso(processo!.id, { exportadorId: nova.id })
+    if (!limpo) return atualizarProcesso(processo!.id, { exportadorId: null })
+    // Cadastra o que não existe e só então vincula.
+    const exportador = await obterOuCriarExportador(limpo)
+    return exportador ? atualizarProcesso(processo!.id, { exportadorId: exportador.id }) : false
   }
 
   const numerarioAtual: Numerario = processo.numerario ?? {
@@ -558,59 +460,57 @@ export function ProcessoDrawer({
     tributos: [],
     status: 'nao_liberado',
   }
-  const totalTributos = numerarioAtual.tributos.reduce((soma, item) => soma + item.valor, 0)
+  const tributos = numerarioAtual.tributos as TributoNaTela[]
+  const totalTributos = tributos.reduce((soma, item) => soma + item.valor, 0)
   const numerarioBloqueado = numerarioAtual.status !== 'nao_liberado'
   const numerarioEmDigitacao = numerarioAtual.status === 'nao_liberado'
   const numerarioAguardandoPagamento = numerarioAtual.status === 'liberado'
   const numerarioVisivelParaCliente =
     numerarioAtual.status === 'liberado' || numerarioAtual.status === 'pago'
+  const grupoCampos = grupoNumerario(processo.id)
 
   function patchNumerario(campo: Partial<Numerario>) {
-    atualizarProcesso(processo!.id, { numerario: { ...numerarioAtual, ...campo } })
+    return alterarNumerario(processo!.id, (atual) => ({ ...atual, ...campo }))
+  }
+
+  function alterarTributos(mudar: (itens: TributoNaTela[]) => TributoNaTela[]) {
+    return alterarNumerario(processo!.id, (atual) => ({
+      ...atual,
+      tributos: mudar(atual.tributos as TributoNaTela[]),
+    }))
   }
 
   function adicionarTributo() {
-    patchNumerario({ tributos: [...numerarioAtual.tributos, { descricao: '', valor: 0 }] })
+    void alterarTributos((itens) => [
+      ...itens,
+      { descricao: '', valor: 0, chave: crypto.randomUUID() },
+    ])
   }
 
-  function atualizarTributo(index: number, campo: Partial<ItemTributo>) {
-    patchNumerario({
-      tributos: numerarioAtual.tributos.map((item, i) =>
-        i === index ? { ...item, ...campo } : item,
-      ),
-    })
+  function atualizarTributo(chave: string, campo: Partial<TributoNaTela>) {
+    return alterarTributos((itens) =>
+      itens.map((item) => (item.chave === chave ? { ...item, ...campo } : item)),
+    )
   }
 
-  function removerTributo(index: number) {
-    patchNumerario({ tributos: numerarioAtual.tributos.filter((_, i) => i !== index) })
+  function descreverTributo(chave: string, descricao: string) {
+    const gravacao = atualizarTributo(chave, { descricao: descricao.trim() })
+    // Descrição nova entra no catálogo compartilhado.
+    if (descricao.trim()) void adicionarTributoCatalogo(descricao)
+    return gravacao
   }
 
-  function criarNumerario() {
-    atualizarProcesso(processo!.id, {
-      numerario: {
-        invoice: '',
-        cotacaoMoeda: 0,
-        status: 'nao_liberado',
-        tributos: tributosCatalogo
-          .filter((t) => t.padrao && t.ativo)
-          .map((t) => ({ descricao: t.nome, valor: 0 })),
-      },
-    })
+  function removerTributo(chave: string) {
+    void alterarTributos((itens) => itens.filter((item) => item.chave !== chave))
   }
 
-  function liberarNumerario() {
-    patchNumerario({ status: 'liberado' })
-  }
-
-  function desfazerLiberacaoNumerario() {
-    patchNumerario({ status: 'nao_liberado' })
-  }
-
-  function registrarPagamento() {
-    atualizarProcesso(processo!.id, {
-      numerario: { ...numerarioAtual, status: 'pago' },
-      numerarioPagoEm: processo!.numerarioPagoEm ?? hoje(),
-    })
+  function adicionarNumerario() {
+    void criarNumerario(
+      processo!.id,
+      tributosCatalogo
+        .filter((t) => t.padrao && t.ativo)
+        .map((t) => ({ descricao: t.nome, valor: 0 })),
+    )
   }
 
   function abrirEmailNumerario() {
@@ -638,43 +538,23 @@ export function ProcessoDrawer({
 
   function confirmarEnvioEmail() {
     if (!emailDestinoFinal) return
-    atualizarProcesso(processo!.id, {
-      numerarioEnviadoEm: processo!.numerarioEnviadoEm ?? hoje(),
-    })
+    void registrarEnvioNumerario(processo!.id)
     setEmailAberto(false)
   }
 
-  function excluirNumerario() {
-    atualizarProcesso(processo!.id, { numerario: undefined })
-  }
-
-  function enviarComentario() {
-    if (!novoComentario.trim()) return
-    adicionarComentario(processo!.id, {
-      autor: 'Fiorini',
-      texto: novoComentario.trim(),
+  async function enviarComentario() {
+    const texto = novoComentario
+    if (!texto.trim() || enviandoComentario) return
+    setEnviandoComentario(true)
+    const gravou = await adicionarComentario(processo!.id, {
+      texto: texto.trim(),
       visivelNoPortal: comentarioVisivel,
-      criadoEm: hoje(),
       estagio: processo!.status,
     })
-    setNovoComentario('')
+    setEnviandoComentario(false)
+    if (!gravou) return
+    setNovoComentario((atual) => (atual === texto ? '' : atual))
     setComentarioVisivel(false)
-  }
-
-  function selecionarArquivos(e: React.ChangeEvent<HTMLInputElement>) {
-    const arquivos = e.target.files
-    if (!arquivos || arquivos.length === 0) return
-    adicionarAnexos(
-      processo!.id,
-      Array.from(arquivos).map((f) => ({
-        nomeArquivo: f.name,
-        tamanhoBytes: f.size,
-        enviadoEm: hoje(),
-        visivelNoPortal: false,
-        url: URL.createObjectURL(f),
-      })),
-    )
-    e.target.value = ''
   }
 
   return (
@@ -813,7 +693,7 @@ export function ProcessoDrawer({
               </Button>
               <Button
                 onClick={() => {
-                  desfazerLiberacaoNumerario()
+                  void desfazerLiberacaoNumerario(processo.id)
                   setConfirmarDesfazerAberto(false)
                 }}
               >
@@ -839,7 +719,7 @@ export function ProcessoDrawer({
               <Button
                 variant="destructive"
                 onClick={() => {
-                  excluirNumerario()
+                  void excluirNumerario(processo.id)
                   setConfirmarExcluirAberto(false)
                 }}
               >
@@ -864,7 +744,7 @@ export function ProcessoDrawer({
               </Button>
               <Button
                 onClick={() => {
-                  registrarPagamento()
+                  void registrarPagamentoNumerario(processo.id)
                   setConfirmarPagamentoAberto(false)
                 }}
               >
@@ -885,8 +765,7 @@ export function ProcessoDrawer({
             <div className="flex flex-col items-center gap-2 py-8 text-center">
               <Construction className="text-muted-foreground size-8" />
               <p className="text-muted-foreground text-sm">
-                Auditoria ainda não implementada — depende de usuários/autenticação
-                de verdade na Fase 2.
+                As alterações já são registradas no banco; a consulta ainda não tem tela.
               </p>
             </div>
           </DialogContent>
@@ -947,6 +826,10 @@ export function ProcessoDrawer({
                   onChange={(e) => setEmailCorpo(e.target.value)}
                 />
               </div>
+              <p className="text-muted-foreground text-xs">
+                O sistema ainda não envia e-mail: copie a mensagem, envie pelo seu programa de
+                e-mail e registre o envio aqui.
+              </p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEmailAberto(false)}>
@@ -954,41 +837,14 @@ export function ProcessoDrawer({
               </Button>
               <Button disabled={!emailDestinoFinal} onClick={confirmarEnvioEmail}>
                 <Mail className="size-4" />
-                Enviar
+                Registrar envio
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
-        <Dialog
-          open={anexoParaExcluir !== null}
-          onOpenChange={(aberto) => !aberto && setAnexoParaExcluir(null)}
-        >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Excluir anexo?</DialogTitle>
-              <DialogDescription>
-                O arquivo "{anexoParaExcluir?.nomeArquivo}" será removido deste processo.
-                Essa ação não pode ser desfeita.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setAnexoParaExcluir(null)}>
-                Cancelar
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  if (anexoParaExcluir) removerAnexo(processo.id, anexoParaExcluir.id)
-                  setAnexoParaExcluir(null)
-                }}
-              >
-                Excluir anexo
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
+        {/* `key`: o texto ainda não salvo de um PI nunca passa para outro. */}
+        <Fragment key={processo.id}>
         {abaAtiva === 'processo' && (
         <>
         <Separator />
@@ -1006,8 +862,9 @@ export function ProcessoDrawer({
           <div className="flex flex-col gap-1">
             <Label className="text-muted-foreground text-xs font-normal">Exportador</Label>
             <ComboBoxTexto
+              rotulo="Exportador"
               value={exportadorAtual?.nomeFantasia ?? ''}
-              onChange={selecionarExportador}
+              onSave={selecionarExportador}
               opcoesDisponiveis={exportadores.map((e) => e.nomeFantasia)}
               className="w-full"
             />
@@ -1015,7 +872,7 @@ export function ProcessoDrawer({
           <EditableField
             label="Referência cliente"
             value={processo.referenciaCliente ?? ''}
-            onChange={(v) => patch('referenciaCliente', v)}
+            onSave={(v) => patch('referenciaCliente', v)}
           />
         </div>
 
@@ -1035,22 +892,22 @@ export function ProcessoDrawer({
               <ul className="flex flex-col gap-2">
                 {processo.produtos.map((produto) => (
                   <li key={produto.id} className="flex flex-wrap items-center gap-2">
-                    <Input
+                    <InputSalvavel
+                      aria-label="Nome do produto"
                       placeholder="Nome do produto"
-                      value={produto.nome}
-                      onChange={(e) =>
-                        atualizarProduto(processo.id, produto.id, { nome: e.target.value })
-                      }
+                      valor={produto.nome}
+                      aoSalvar={(nome) => atualizarProduto(processo.id, produto.id, { nome })}
                       className="h-8 min-w-32 flex-1"
                     />
-                    <Input
+                    <InputSalvavel
                       type="number"
                       min={0}
+                      aria-label="Quantidade"
                       placeholder="Qtd."
-                      value={produto.quantidade}
-                      onChange={(e) =>
+                      valor={String(produto.quantidade)}
+                      aoSalvar={(texto) =>
                         atualizarProduto(processo.id, produto.id, {
-                          quantidade: Number(e.target.value) || 0,
+                          quantidade: Number(texto) || 0,
                         })
                       }
                       className="h-8 w-20 shrink-0"
@@ -1147,12 +1004,12 @@ export function ProcessoDrawer({
             <EditableField
               label="Origem"
               value={processo.origem ?? ''}
-              onChange={(v) => patch('origem', v)}
+              onSave={(v) => patch('origem', v)}
             />
             <EditableField
               label="Destino"
               value={processo.destino ?? ''}
-              onChange={(v) => patch('destino', v)}
+              onSave={(v) => patch('destino', v)}
             />
             {maritimo && (
               <div className="flex flex-col gap-1">
@@ -1182,33 +1039,33 @@ export function ProcessoDrawer({
               <EditableField
                 label="Navio"
                 value={processo.navio ?? ''}
-                onChange={(v) => patch('navio', v)}
+                onSave={(v) => patch('navio', v)}
               />
             )}
             <EditableField
               label="Previsão de embarque"
               type="date"
               value={processo.previsaoEmbarque ?? ''}
-              onChange={(v) => patch('previsaoEmbarque', v)}
+              onSave={(v) => patch('previsaoEmbarque', v)}
             />
             <EditableField
               label="Previsão de chegada"
               type="date"
               value={processo.previsaoChegada ?? ''}
-              onChange={(v) => patch('previsaoChegada', v)}
+              onSave={(v) => patch('previsaoChegada', v)}
             />
             <div className={maritimo ? '' : 'col-span-2'}>
               <EditableField
                 label="HBL / HAWB"
                 value={processo.hblHawb ?? ''}
-                onChange={(v) => patch('hblHawb', v)}
+                onSave={(v) => patch('hblHawb', v)}
               />
             </div>
             {maritimo && (
               <EditableField
                 label="CE Mercante"
                 value={processo.conhecimentoEmbarque ?? ''}
-                onChange={(v) => patch('conhecimentoEmbarque', v)}
+                onSave={(v) => patch('conhecimentoEmbarque', v)}
               />
             )}
             <div className="col-span-2">
@@ -1216,20 +1073,20 @@ export function ProcessoDrawer({
                 label="Liberação MAPA"
                 type="date"
                 value={processo.dataLiberacaoMapa ?? ''}
-                onChange={(v) => patch('dataLiberacaoMapa', v)}
+                onSave={(v) => patch('dataLiberacaoMapa', v)}
               />
             </div>
             <EditableField
               label="Data de chegada"
               type="date"
               value={processo.dataChegada ?? ''}
-              onChange={(v) => patch('dataChegada', v)}
+              onSave={(v) => patch('dataChegada', v)}
             />
             <EditableField
               label="Presença de carga"
               type="date"
               value={processo.dataPresencaCarga ?? ''}
-              onChange={(v) => patch('dataPresencaCarga', v)}
+              onSave={(v) => patch('dataPresencaCarga', v)}
             />
           </div>
 
@@ -1286,7 +1143,7 @@ export function ProcessoDrawer({
                 <Select
                   value={processo.fornecedorFreteId ?? 'nenhum'}
                   onValueChange={(v) =>
-                    definirFornecedorAceito(processo.id, v === 'nenhum' ? undefined : v)
+                    void definirFornecedorAceito(processo.id, v === 'nenhum' ? undefined : v)
                   }
                 >
                   <SelectTrigger size="sm" className="h-8 w-full">
@@ -1295,7 +1152,7 @@ export function ProcessoDrawer({
                   <SelectContent>
                     <SelectItem value="nenhum">Nenhum</SelectItem>
                     {cotados.map((id) => {
-                      const f = fornecedoresFrete.find((f) => f.id === id)
+                      const f = buscarEmpresa(id)
                       return (
                         <SelectItem key={id} value={id}>
                           {f?.nomeFantasia}
@@ -1317,26 +1174,26 @@ export function ProcessoDrawer({
               <EditableField
                 label="Nº DI"
                 value={processo.numeroDi ?? ''}
-                onChange={(v) => patch('numeroDi', v)}
+                onSave={(v) => patch('numeroDi', v)}
               />
             </div>
             <EditableField
               label="Data do CI"
               type="date"
               value={processo.dataCi ?? ''}
-              onChange={(v) => patch('dataCi', v)}
+              onSave={(v) => patch('dataCi', v)}
             />
             <EditableField
               label="Siscarga"
               type="date"
               value={processo.dataSiscargo ?? ''}
-              onChange={(v) => patch('dataSiscargo', v)}
+              onSave={(v) => patch('dataSiscargo', v)}
             />
             <EditableField
               label="Pagamento ICMS"
               type="date"
               value={processo.dataIcms ?? ''}
-              onChange={(v) => patch('dataIcms', v)}
+              onSave={(v) => patch('dataIcms', v)}
             />
             <div className="flex flex-col gap-1">
               <Label className="text-muted-foreground text-xs font-normal">
@@ -1347,7 +1204,7 @@ export function ProcessoDrawer({
                 onValueChange={(v) =>
                   atualizarProcesso(processo.id, {
                     canalParametrizacao:
-                      v === 'nenhum' ? undefined : (v as CanalParametrizacao),
+                      v === 'nenhum' ? null : (v as CanalParametrizacao),
                   })
                 }
               >
@@ -1373,7 +1230,7 @@ export function ProcessoDrawer({
               label="Data de encerramento"
               type="date"
               value={processo.dataEncerramento ?? ''}
-              onChange={(v) => patch('dataEncerramento', v)}
+              onSave={(v) => patch('dataEncerramento', v)}
             />
           </div>
         )}
@@ -1384,7 +1241,7 @@ export function ProcessoDrawer({
             <p className="text-muted-foreground text-sm">
               Nenhum numerário cadastrado para este processo.
             </p>
-            <Button size="sm" onClick={criarNumerario}>
+            <Button size="sm" onClick={adicionarNumerario}>
               <Plus className="size-4" />
               Adicionar numerário
             </Button>
@@ -1470,7 +1327,7 @@ export function ProcessoDrawer({
                   </Button>
                 )}
                 {numerarioEmDigitacao && (
-                  <Button size="sm" onClick={liberarNumerario}>
+                  <Button size="sm" onClick={() => void liberarNumerario(processo.id)}>
                     Liberar numerário
                   </Button>
                 )}
@@ -1496,13 +1353,13 @@ export function ProcessoDrawer({
                 label="Data de emissão"
                 type="date"
                 value={processo.numerarioEnviadoEm ?? ''}
-                onChange={(v) => patch('numerarioEnviadoEm', v)}
+                onSave={(v) => patch('numerarioEnviadoEm', v)}
               />
               <EditableField
                 label="Data de pagamento"
                 type="date"
                 value={processo.numerarioPagoEm ?? ''}
-                onChange={(v) => patch('numerarioPagoEm', v)}
+                onSave={(v) => patch('numerarioPagoEm', v)}
               />
             </div>
 
@@ -1511,15 +1368,20 @@ export function ProcessoDrawer({
                 <EditableField
                   label="Invoice"
                   value={numerarioAtual.invoice}
-                  onChange={(v) => patchNumerario({ invoice: v })}
+                  onSave={(v) => patchNumerario({ invoice: v })}
+                  disabled={numerarioBloqueado}
+                  grupo={grupoCampos}
                 />
                 <div className="flex flex-col gap-1">
                   <Label className="text-muted-foreground text-xs font-normal">
                     Cotação moeda
                   </Label>
                   <CampoMoeda
+                    rotulo="Cotação moeda"
                     value={numerarioAtual.cotacaoMoeda}
-                    onChange={(v) => patchNumerario({ cotacaoMoeda: v })}
+                    onSave={(v) => patchNumerario({ cotacaoMoeda: v })}
+                    disabled={numerarioBloqueado}
+                    grupo={grupoCampos}
                     className="w-full"
                   />
                 </div>
@@ -1531,27 +1393,32 @@ export function ProcessoDrawer({
                 Tributos / Despesas
               </Label>
 
-              {numerarioAtual.tributos.length === 0 ? (
+              {tributos.length === 0 ? (
                 <p className="text-muted-foreground text-sm">
                   Nenhum tributo ou despesa cadastrado.
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2">
-                  {numerarioAtual.tributos.map((item, index) => (
-                    <li key={index} className="flex items-center gap-2">
+                  {tributos.map((item) => (
+                    <li key={item.chave} className="flex items-center gap-2">
                       <ComboBoxTexto
+                        rotulo="Descrição do tributo"
                         value={item.descricao}
-                        onChange={(v) => atualizarTributo(index, { descricao: v })}
+                        onSave={(v) => descreverTributo(item.chave, v)}
                         opcoesDisponiveis={nomesTributosAtivos}
                         placeholder="Descrição"
+                        disabled={numerarioBloqueado}
+                        grupo={grupoCampos}
                         permitirNovo
-                        aoCriarNovo={adicionarTributoCatalogo}
                         className="flex-1"
                       />
                       <CampoMoeda
+                        rotulo="Valor do tributo"
                         placeholder="Valor"
                         value={item.valor}
-                        onChange={(v) => atualizarTributo(index, { valor: v })}
+                        onSave={(v) => atualizarTributo(item.chave, { valor: v })}
+                        disabled={numerarioBloqueado}
+                        grupo={grupoCampos}
                         className="w-32 shrink-0"
                       />
                       <Button
@@ -1559,7 +1426,8 @@ export function ProcessoDrawer({
                         size="icon"
                         variant="ghost"
                         className="size-8 shrink-0"
-                        onClick={() => removerTributo(index)}
+                        title="Remover"
+                        onClick={() => removerTributo(item.chave)}
                       >
                         <X className="size-4" />
                       </Button>
@@ -1597,52 +1465,7 @@ export function ProcessoDrawer({
           </div>
         )}
 
-        {abaAtiva === 'anexos' && (
-          <div className="flex flex-col gap-3 px-5 py-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground text-xs">
-                {processo.anexos.length} anexo{processo.anexos.length === 1 ? '' : 's'}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Plus className="size-4" />
-                Adicionar
-              </Button>
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={selecionarArquivos}
-            />
-            {processo.anexos.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Nenhum anexo.</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {processo.anexos.map((a) => (
-                  <AnexoRow
-                    key={a.id}
-                    anexo={a}
-                    onRename={(nome) => atualizarAnexo(processo.id, a.id, { nomeArquivo: nome })}
-                    onToggleVisibilidade={(visivel) =>
-                      atualizarAnexo(processo.id, a.id, { visivelNoPortal: visivel })
-                    }
-                    onExcluir={() => setAnexoParaExcluir(a)}
-                  />
-                ))}
-              </ul>
-            )}
-            <p className="text-muted-foreground text-xs">
-              Upload local por enquanto — o armazenamento real dos arquivos entra
-              quando o back-end for integrado.
-            </p>
-            <div className="h-10" />
-          </div>
-        )}
+        {abaAtiva === 'anexos' && <AbaAnexos processo={processo} />}
 
         {abaAtiva === 'comentarios' && (
           <div className="flex flex-col gap-3 px-5 py-5">
@@ -1695,7 +1518,7 @@ export function ProcessoDrawer({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                     e.preventDefault()
-                    enviarComentario()
+                    void enviarComentario()
                   }
                 }}
               />
@@ -1707,7 +1530,11 @@ export function ProcessoDrawer({
                   />
                   Visível no portal do cliente
                 </label>
-                <Button size="sm" onClick={enviarComentario} disabled={!novoComentario.trim()}>
+                <Button
+                  size="sm"
+                  onClick={() => void enviarComentario()}
+                  disabled={!novoComentario.trim() || enviandoComentario}
+                >
                   Adicionar
                 </Button>
               </div>
@@ -1715,6 +1542,7 @@ export function ProcessoDrawer({
             <div className="h-10" />
           </div>
         )}
+        </Fragment>
       </SheetContent>
     </Sheet>
   )

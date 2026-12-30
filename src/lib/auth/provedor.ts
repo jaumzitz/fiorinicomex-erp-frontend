@@ -42,16 +42,15 @@ export class ErroAutenticacao extends Error {
 
 /** A etapa do segundo fator venceu: é preciso informar e-mail e senha de novo. */
 export class ErroEtapaExpirada extends ErroAutenticacao {
-  constructor() {
-    super('A verificação expirou. Entre novamente com e-mail e senha.')
+  constructor(mensagem = 'A verificação expirou. Entre novamente com e-mail e senha.') {
+    super(mensagem)
     this.name = 'ErroEtapaExpirada'
   }
 }
 
 /**
- * Contrato entre o `AuthContext` e quem de fato autentica: `provedor-mock.ts`
- * (desenvolvimento) ou `provedor-api.ts` (nossa API com Better Auth). A escolha
- * é de `criarProvedorPadrao()` (`./index.ts`).
+ * Contrato entre o `AuthContext` e quem de fato autentica (`provedor-api.ts`,
+ * nossa API com Better Auth).
  *
  * Login: `entrar()` -> `verificarCodigo()` ou `usarCodigoRecuperacao()`; no
  * primeiro acesso, `confirmarCadastroTotp()`. Os métodos lançam
@@ -59,8 +58,10 @@ export class ErroEtapaExpirada extends ErroAutenticacao {
  * O provedor não guarda senha.
  */
 export interface ProvedorAutenticacao {
-  readonly nome: 'mock' | 'api'
-  /** Chamado uma vez ao montar o app. Devolve a sessão restaurada ou `null`. */
+  /**
+   * Chamado ao montar o app. Devolve a sessão restaurada ou `null`; rejeita se o
+   * servidor não respondeu.
+   */
   iniciar(): Promise<Sessao | null>
   entrar(email: string, senha: string): Promise<EtapaLogin>
   verificarCodigo(codigo: string): Promise<Sessao>

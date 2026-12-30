@@ -1,4 +1,8 @@
-# Front-end (Fase 1)
+# Front-end
+
+Ligado à API desde 2026-12-29: os dados vêm do back-end
+(`../fiorinicomex-erp-backend`, fonte de verdade do contrato) e são gravados no
+PostgreSQL.
 
 ## Stack
 
@@ -26,7 +30,10 @@ src/
     ui/            # primitivas estilo shadcn (button, input, select, sheet, dialog, table, context-menu, ...)
     layout/         # AppLayout, Sidebar, MobileTopBar, MobileTabBar, OfflineBanner, PageHeader
     RotaProtegida.tsx   # layout route: anônimo -> /login?next=..., papel insuficiente -> "Acesso restrito"
-    processos/      # tabela/cards/kanban de PIs + configuração de colunas
+    processos/      # tabela/cards/kanban de PIs + configuração de colunas + AbaAnexos
+    CarregamentoDados.tsx / TelasCarga.tsx  # carga inicial, "Servidor indisponível"
+    Avisos.tsx          # falhas de gravação, por cima de qualquer tela
+    InputSalvavel.tsx   # input que grava ao sair do campo
     empresas/       # tabela/cards/drawer de empresas cadastradas
     auth/            # etapas do login (senha, TOTP, primeiro acesso, recuperação) e TelaAcesso
     ProcessoDrawer.tsx    # o drawer de detalhe do PI — o componente mais complexo do app
@@ -34,15 +41,18 @@ src/
     NumerarioPreview.tsx  # prévia HTML do numerário (documento a ser gerado em PDF no back-end)
     EditableField.tsx     # input com label, usado nos campos do drawer
     StatusBadge.tsx / ModalIcon.tsx  # badges/ícones por enum
-  data/
-    mock-data.ts    # todos os dados iniciais (seed) — substitui o banco na Fase 1
   hooks/
     use-media-query.ts
+    use-rascunho.ts       # texto digitado até sair do campo; marca o que não foi salvo
+    use-estado-atual.ts   # useState com ref, para as escritas em fila
     use-online-status.ts  # window online/offline, usado pelo OfflineBanner
     use-envio-acesso.ts   # envio/erro dos formulários de acesso
   lib/
     api/cliente.ts       # cliente HTTP tipado (fetch): base /api com cookie, ErroApi, 401 -> sair(), timeout, sem retry
-    auth/                # ProvedorAutenticacao (interface), provedor-mock, provedor-api, escolha por VITE_AUTH_MODE, ?next= seguro
+    api/dados.ts         # carga inicial dos Contexts
+    api/gravacao.ts      # fila de escrita por entidade e mensagens de falha
+    avisos.ts            # fila de avisos (fora do React)
+    auth/                # ProvedorAutenticacao (interface), provedor-api, ?next= seguro
     date.ts             # formatação de datas
     domain-queries.ts    # consultas derivadas (contagens, próximos embarques, etc.) — candidatas a virar queries SQL/RPC
     numero-pi.ts          # formatarNumeroPi()/normalizarNumeroPi() — ver "Número do PI" abaixo
@@ -75,8 +85,9 @@ src/
 | `/admin/identidade` | AdminIdentidade | AppLayout | Logo horizontal e ícone do sistema |
 | `/admin/tributos` | AdminTributos | AppLayout | Catálogo de tributos/despesas do numerário |
 | `/admin/usuarios` | AdminUsuarios | AppLayout | CRUD de usuários (não é gestão de sessão/login). Exige papel `admin`/`desenvolvedor` (só UX) |
-| `/admin/preferencias` | AdminPreferencias | AppLayout | Tabela de parâmetros de sistema (hoje: separador do número do PI) |
-| `/admin/seguranca` | AdminSeguranca | AppLayout | Parâmetros do OTP/sessão do link, com limites min/max (`ConfiguracaoSegurancaContext`, mock; validação real no servidor). Exige papel `admin`/`desenvolvedor` (só UX) |
+| `/admin/anexos` | AdminAnexos | AppLayout | Tipos de anexo aceitos e tamanho máximo. Só papel `admin` (a API recusa os demais) |
+| `/admin/preferencias` | AdminPreferencias | AppLayout | Separador do número do PI e próximo número |
+| `/admin/seguranca` | AdminSeguranca | AppLayout | Parâmetros do OTP/sessão do link, com limites min/max (`ConfiguracaoSegurancaContext`; a API valida de novo). Exige papel `admin`/`desenvolvedor` (só UX) |
 | `/login` | Login | nenhum | Tela de acesso (split screen: imagem + formulário), em etapas: senha, TOTP (ou código de recuperação), cadastro do TOTP no primeiro acesso e "Esqueci a senha". Respeita `?next=` (só caminho interno). Já autenticado, redireciona para `next`/`/` |
 | `/redefinir-senha` | RedefinirSenha | nenhum | Destino dos links de e-mail (`?token=`; convite com `&convite=1`). O token sai da barra de endereço assim que é lido |
 
@@ -119,68 +130,74 @@ contexto só conhece essa interface.
   `codigo-totp` ou `cadastrar-totp`. No primeiro acesso a sessão só é aplicada
   depois de o usuário confirmar que guardou os códigos de recuperação. Senha,
   código e segredo TOTP não vão para log, URL nem `localStorage`.
-- **`provedor-api`**: login real contra a API (Better Auth). A API ainda não
-  existe, então **os caminhos não foram conferidos**
-  ([07-contrato-api.md](07-contrato-api.md), seção 2.1).
-- **`provedor-mock`**: aceita qualquer senha de usuário **ativo** do seed e
-  qualquer código de 6 dígitos, com aviso de simulação nas telas. Para
-  exercitar as telas em `mock-login`: `dev@fiorinicomex.com.br` faz o primeiro
-  acesso, senha `errada` e código `000000` são recusados, o token
-  `simulado` redefine a senha. O diretório é o seed de `mock-data.ts`, não o
-  `UsuariosContext` vivo.
-- **Modo**: `VITE_AUTH_MODE` (`.env.example`). Sem a variável, `mock` em
-  desenvolvimento (abre autenticado como o primeiro admin) e **`api` em build
-  de produção**. O mock em produção só com `mock`/`mock-login` explícito, para
-  testar o PWA.
+- **`provedor-api`** (Better Auth) é o único provedor; o modo mock foi removido.
+  Trata TOTP, código de recuperação, redefinição de senha e convite
+  (`/redefinir-senha?token=...&convite=1`), a expiração do desafio
+  (`INVALID_TWO_FACTOR_COOKIE`), o excesso de códigos errados e o 429.
+- **Servidor fora do ar**: `status === 'indisponivel'` (também no `/login`), com
+  "Tentar de novo". Sessão recusada no meio do uso leva ao login com "Sua sessão
+  expirou".
+- As telas de acesso ficam fora dos providers de negócio e usam só o logo público
+  (`/api/publico/identidade/logo`).
 - **`RotaProtegida`** envolve o `AppLayout` em `App.tsx`: anônimo vai para
   `/login?next=<rota>`; `carregando` não renderiza nada de negócio.
   `/admin/usuarios` e `/admin/seguranca` ficam sob uma segunda
-  `RotaProtegida` com `PAPEIS_ADMINISTRATIVOS`. **É só UX**: a autorização real
-  será da API.
+  `RotaProtegida` com `PAPEIS_ADMINISTRATIVOS`, e `/admin/anexos` sob uma só de
+  `admin`. O `desenvolvedor` não cria, inativa nem reativa usuários, e só edita o
+  próprio nome e cargo. **É só UX**: a autorização real é da API.
 - **Logout limpa o estado de negócio**: os providers de negócio ficam dentro de
-  `ProvedoresDeNegocio` (`App.tsx`) com `key={idSessao}`; `sair()` incrementa
-  `idSessao` e tudo remonta, voltando ao seed (com API, a dados vazios). O
-  `BrowserRouter` fica **acima** desse `key`, então a URL é preservada.
+  `DadosDeNegocio` (`App.tsx`) com `key={idSessao}`; `sair()` espera as
+  escritas pendentes, incrementa `idSessao` e tudo remonta. O `BrowserRouter`
+  fica **acima** desse `key`, então a URL é preservada.
 - **Cliente de API** (`src/lib/api/cliente.ts`): `api.get/post/put/patch/delete`
-  sobre `/api` (`VITE_API_URL` sobrescreve). O `AuthProvider` injeta
-  `aoNaoAutorizado` (401 numa rota interna dispara `sair()`); erros viram
-  `ErroApi` com mensagem genérica em pt-BR e o detalhe do servidor só para log.
-  Sem retry. `autenticada: false` é para rotas em que 401 não é sessão expirada
-  (login); `token` é só para as rotas `/link/*`. Hoje só a autenticação o usa.
+  sobre `/api` (`VITE_API_URL` sobrescreve), aceita `FormData`. O `AuthProvider`
+  injeta `aoNaoAutorizado` (401 numa rota interna dispara `sair()`); erros viram
+  `ErroApi`. Sem retry. `autenticada: false` é para rotas em que 401 não é sessão
+  expirada (login); `token` é só para as rotas `/link/*`.
+- **Proxy**: `npm run dev` e `npm run preview` repassam `/api` para
+  `http://127.0.0.1:3000` (`API_PROXY_ALVO` muda o destino). Abra por
+  `http://localhost:5173`: a API recusa escritas de outras origens.
 
 ## Estado (Context providers, aninhados em `App.tsx`)
 
 ```
 AuthProvider
   BrowserRouter
-    ProvedoresDeNegocio (key = idSessao)
-      EmpresaConfigProvider
-        PreferenciasProvider
-          ConfiguracaoSegurancaProvider
-            ProcessosProvider
-              EmpresasCadastradasProvider
-                TributosCatalogoProvider
-                  UsuariosProvider
-                    <Routes>
+    RotaProtegida
+      DadosDeNegocio (key = idSessao) > CarregamentoDados
+        EmpresaConfigProvider
+          PreferenciasProvider
+            ConfiguracaoSegurancaProvider
+              ProcessosProvider
+                EmpresasCadastradasProvider
+                  TributosCatalogoProvider
+                    UsuariosProvider
+                      <AppLayout>
 ```
 
-Cada provider guarda um array (ou objeto) em memória via `useState`,
-inicializado a partir de `src/data/mock-data.ts`, e expõe funções de mutação
-que fazem `setState` com um novo array (nunca mutam in-place). **Nada é
-persistido** — um F5 na página descarta qualquer alteração feita na sessão.
-Isso é o gap que o back-end precisa fechar: cada função de mutação do
-Context (`atualizarProcesso`, `adicionarComentario`, `criarEmpresa`, etc.)
-deve virar uma chamada à API (camada ainda a definir — ver
-[04-schema-banco.md](04-schema-banco.md)), mantendo a mesma assinatura onde
-fizer sentido para minimizar mudança nos componentes de UI.
+`CarregamentoDados` busca tudo antes de montar as telas; cada provider recebe o
+`inicial` e grava pela API.
+
+- **Sem valor otimista**: a tela só muda com o que o servidor devolveu. A
+  assinatura das funções dos Contexts devolve `false`/`null` quando nada foi
+  gravado.
+- **Uma escrita por vez em cada entidade** (`gravar()`), na ordem pedida, porque
+  cada resposta traz a entidade inteira. Falha vira aviso na tela e a entidade é
+  relida.
+- **Texto grava ao sair do campo** (blur, Enter ou desmontagem), nunca a cada
+  tecla (`InputSalvavel`/`useRascunho`). Se falhar, o texto continua no campo,
+  marcado. Ao fechar a aba com algo pendente o navegador pergunta.
+- Num `PATCH`, ausente mantém e `null` limpa (`corpoPatch()`).
+- **Anexos**: um `multipart` por arquivo, na mesma fila do PI. A lista de tipos
+  e o tamanho vêm de `/interno/anexos/tipos-aceitos`, relida ao abrir a aba.
+- IDs e número do PI vêm do servidor.
 
 ### Gap das duas fontes de verdade para `Empresa` (resolvido 2026-12-19)
 
 `EmpresasCadastradasContext` é a única fonte de `Empresa`. O hook
 `useBuscarEmpresa()` resolve empresa/cliente por id no estado vivo, e as
 funções puras (`colunas.ts`, `countByCliente` em `domain-queries.ts`)
-recebem o `buscarEmpresa` por parâmetro. `domain-queries.ts` não importa mais
-`mock-data.ts`.
+recebem o `buscarEmpresa` por parâmetro.
 
 ## Padrões de UI que valem a pena conhecer
 
@@ -304,21 +321,10 @@ recebem o `buscarEmpresa` por parâmetro. `domain-queries.ts` não importa mais
   com consequência (numerário inteiro, anexo) passam por um `Dialog` de
   confirmação com botão `variant="destructive"`; remover uma linha de produto
   ou de tributo é direto, sem confirmação.
-- **Números de PI**: gerados client-side como `PI-{maior número atual + 1}`
-  (`proximoNumero()` em `ProcessosContext.tsx`). Em produção com múltiplas
-  escritas concorrentes isso precisa virar uma sequence/lock no banco para
-  evitar colisão — hoje funciona porque só existe uma sessão de um usuário
-  por vez.
-- **IDs client-side**: `crypto.randomUUID()` é usado para gerar IDs de tudo
-  que é criado na sessão (comentários, anexos, PIs, empresas, contatos). Ao
-  ligar no banco, o ideal é deixar o Postgres gerar o `uuid` (`gen_random_uuid()`)
-  e o front usar o ID retornado pelo insert, não mais gerar client-side.
-
 ## PWA
 
-O app é instalável e funciona offline (para navegação e leitura — Fase 1 não
-tem escrita em servidor mesmo online, então "offline" aqui é sobre o *shell*
-do app, não sobre sincronizar dados).
+O app é instalável. Offline, só o *shell* abre: os dados vêm sempre da API e não
+há sincronização.
 
 - **`vite-plugin-pwa`** (`vite.config.ts`) gera o manifest
   (`manifest.webmanifest`) e o service worker (`sw.js` + `workbox-*.js`) no
@@ -329,8 +335,8 @@ do app, não sobre sincronizar dados).
   em `.claude/launch.json`, porta 4173).
 - `registerSW()` é chamado uma vez em `src/main.tsx`.
 - `/api` fica fora do fallback de navegação do service worker
-  (`navigateFallbackDenylist`). Com o login real, um reload **offline** cai no
-  `/login`: a sessão depende do servidor.
+  (`navigateFallbackDenylist`). Um reload **offline** mostra "Servidor
+  indisponível": a sessão depende do servidor.
 - Ícones em `public/` (`pwa-192x192.png`, `pwa-512x512.png`,
   `maskable-icon-512x512.png`, `apple-touch-icon.png`) foram gerados a partir
   de um SVG fonte (ícone "navio" do lucide sobre fundo quadrado escuro) — não
@@ -345,28 +351,12 @@ do app, não sobre sincronizar dados).
   `flex-col` (banner + linha sidebar/conteúdo) em vez de só a linha.
   A tela `/login` (fora do `AppLayout`) não tem o banner.
 
-## O que falta para a Fase 2 (back-end)
+## O que falta
 
-1. Provisionar o VPS (Caddy, API Node, PostgreSQL), ver
-   [08-implantacao-vps.md](08-implantacao-vps.md). Nada provisionado ainda.
-2. Trocar os quatro Context providers de `useState` para buscar/gravar via
-   essa API, mantendo os nomes de campo em português já usados no front.
-   Contrato proposto (em revisão) em [07-contrato-api.md](07-contrato-api.md);
-   o cliente HTTP já existe em `src/lib/api/cliente.ts`.
-3. (Feito em 2026-12-19) Gap de "duas fontes de verdade para Empresa" —
-   deve resolver-se sozinho ao consultar a mesma tabela `empresas` em toda a
-   aplicação.
-4. Implementar upload real de anexos — hoje é só uma
-   `URL.createObjectURL()` local, que não sobrevive a um reload. A UI de
-   anexos já está completa (miniatura, renomear, baixar, excluir com
-   confirmação, visibilidade no portal); falta só o armazenamento de verdade,
-   e a exclusão precisa passar a remover o arquivo no servidor.
-5. Geração do Numerário em PDF (hoje só existe a prévia em HTML/tela).
-6. Autenticação de verdade. **Feito no front (2026-12-21)**: sessão em cookie,
-   login com TOTP, primeiro acesso, códigos de recuperação, redefinição de
-   senha, `provedor-api` e build de produção sem mock. **Falta**: a API; conferir
-   os caminhos do Better Auth; QR code no cadastro do TOTP (hoje só a chave e o
-   link `otpauth://`, para não somar dependência); tela para gerar novos códigos
-   de recuperação e trocar o TOTP; envio do convite em `/admin/usuarios` (a
-   tela de definir a senha já existe); proxy de `/api` no `npm run dev`.
-7. Portal do cliente (tela nova, fora do escopo deste front-end interno).
+1. Implantar no VPS (ver o repositório do back-end). Em produção a API ainda não
+   envia e-mail: convite e recuperação de senha dependem do SMTP.
+2. Geração do Numerário em PDF (hoje só existe a prévia em HTML/tela) e envio
+   por e-mail.
+3. Acesso: QR code no cadastro do TOTP (hoje a chave e o link `otpauth://`);
+   tela para gerar novos códigos de recuperação e trocar o TOTP; reenviar convite.
+4. Portal do cliente e link do PI (fora do escopo deste front-end interno).

@@ -1,6 +1,7 @@
-import { Loader2, ShieldAlert } from 'lucide-react'
+import { ShieldAlert } from 'lucide-react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 
+import { TelaCarregando, TelaIndisponivel } from '@/components/TelasCarga'
 import { useAuth } from '@/store/AuthContext'
 import type { PapelUsuario } from '@/types/domain'
 
@@ -13,18 +14,12 @@ import type { PapelUsuario } from '@/types/domain'
  * banco), a cada request (docs/06-seguranca.md, seção 1.1).
  */
 export function RotaProtegida({ papeis }: { papeis?: PapelUsuario[] }) {
-  const { status, papel } = useAuth()
+  const { status, papel, tentarNovamente } = useAuth()
   const location = useLocation()
 
   // Enquanto a sessão é restaurada nada de negócio é renderizado.
-  if (status === 'carregando') {
-    return (
-      <div role="status" className="text-muted-foreground flex h-dvh items-center justify-center gap-2 text-sm">
-        <Loader2 className="size-4 animate-spin" />
-        Carregando...
-      </div>
-    )
-  }
+  if (status === 'carregando') return <TelaCarregando />
+  if (status === 'indisponivel') return <TelaIndisponivel aoTentarDeNovo={tentarNovamente} />
 
   if (status === 'anonimo') {
     const next = location.pathname + location.search + location.hash

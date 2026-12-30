@@ -1,4 +1,5 @@
 import { AlertTriangle, Ship, Anchor, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +12,7 @@ import {
   proximosEmbarques,
 } from '@/lib/domain-queries'
 import { formatarData } from '@/lib/date'
-import { useBuscarEmpresa } from '@/store/EmpresasCadastradasContext'
+import { useBuscarEmpresa, useEmpresasCadastradas } from '@/store/EmpresasCadastradasContext'
 import { useProcessos } from '@/store/ProcessosContext'
 import { useFormatarNumeroPi } from '@/store/PreferenciasContext'
 import { PI_STATUS_LABELS } from '@/types/domain'
@@ -25,6 +26,8 @@ export default function Welcome() {
   const embarques = proximosEmbarques(processos)
   const chegadas = proximasChegadas(processos)
   const pendentes = numerariosPendentes(processos)
+  const { empresas } = useEmpresasCadastradas()
+  const temCliente = empresas.some((e) => e.ativo && e.tiposRelacionamento.includes('cliente'))
 
   return (
     <div>
@@ -32,6 +35,46 @@ export default function Welcome() {
         title="Boas-vindas"
         description="Visão geral das operações em andamento"
       />
+
+      {processos.length === 0 && (
+        <div className="px-8 pt-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Primeiros passos</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ol className="list-decimal space-y-1 pl-5 text-sm">
+                <li>
+                  <Link to="/admin/empresa" className="underline">
+                    Confira os dados da sua empresa
+                  </Link>{' '}
+                  e os{' '}
+                  <Link to="/admin/pagamento" className="underline">
+                    dados para pagamento
+                  </Link>{' '}
+                  (aparecem no numerário).
+                </li>
+                <li>
+                  <Link to="/empresas" className="underline">
+                    Cadastre o primeiro cliente
+                  </Link>
+                  {temCliente ? ' (feito).' : '.'}
+                </li>
+                <li>
+                  <Link to="/processos" className="underline">
+                    Crie o primeiro processo
+                  </Link>
+                  . Para continuar uma numeração que já existe, ajuste antes o{' '}
+                  <Link to="/admin/preferencias" className="underline">
+                    próximo número do PI
+                  </Link>
+                  .
+                </li>
+              </ol>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 px-8 py-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
@@ -134,6 +177,9 @@ export default function Welcome() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {embarques.length === 0 && (
+              <p className="text-muted-foreground text-sm">Nenhum embarque programado.</p>
+            )}
             <ul className="flex flex-col gap-2">
               {embarques.map((p) => (
                 <li key={p.id} className="flex items-center justify-between text-sm">
@@ -157,6 +203,9 @@ export default function Welcome() {
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {chegadas.length === 0 && (
+              <p className="text-muted-foreground text-sm">Nenhuma chegada programada.</p>
+            )}
             <ul className="flex flex-col gap-2">
               {chegadas.map((p) => (
                 <li key={p.id} className="flex items-center justify-between text-sm">

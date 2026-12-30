@@ -64,6 +64,9 @@ export default function BI() {
             <CardTitle className="text-base">Processos por cliente</CardTitle>
           </CardHeader>
           <CardContent>
+            {porCliente.length === 0 && (
+              <p className="text-muted-foreground text-sm">Nenhum processo cadastrado.</p>
+            )}
             <ul className="flex flex-col gap-2">
               {porCliente.map(({ cliente, total }) => (
                 <li
@@ -83,6 +86,9 @@ export default function BI() {
             <CardTitle className="text-base">Próximos embarques programados</CardTitle>
           </CardHeader>
           <CardContent>
+            {embarques.length === 0 && (
+              <p className="text-muted-foreground text-sm">Nenhum embarque programado.</p>
+            )}
             <ul className="flex flex-col gap-2 text-sm">
               {embarques.map((p) => (
                 <li key={p.id} className="flex items-center justify-between">
@@ -101,6 +107,9 @@ export default function BI() {
             <CardTitle className="text-base">Próximas chegadas programadas</CardTitle>
           </CardHeader>
           <CardContent>
+            {chegadas.length === 0 && (
+              <p className="text-muted-foreground text-sm">Nenhuma chegada programada.</p>
+            )}
             <ul className="flex flex-col gap-2 text-sm">
               {chegadas.map((p) => (
                 <li key={p.id} className="flex items-center justify-between">

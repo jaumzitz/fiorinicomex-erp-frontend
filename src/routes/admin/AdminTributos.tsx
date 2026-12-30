@@ -44,8 +44,9 @@ export default function AdminTributos() {
   function adicionarTributoAtual() {
     const valor = novoTributo.trim()
     if (!valor) return
-    adicionarTributoCatalogo(valor)
-    setNovoTributo('')
+    void adicionarTributoCatalogo(valor).then((gravou) => {
+      if (gravou) setNovoTributo((atual) => (atual.trim() === valor ? '' : atual))
+    })
   }
 
   return (
@@ -114,7 +115,7 @@ export default function AdminTributos() {
                 <ul className="flex flex-col divide-y rounded-md border">
                   {tributosFiltrados.map((t) => (
                     <li
-                      key={t.nome}
+                      key={t.id}
                       className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
                     >
                       <span className={t.ativo ? '' : 'text-muted-foreground line-through'}>

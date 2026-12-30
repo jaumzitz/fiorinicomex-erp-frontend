@@ -1,28 +1,23 @@
-import { Input } from '@/components/ui/input'
+import { InputSalvavel } from '@/components/InputSalvavel'
 import { Label } from '@/components/ui/label'
 
 export function Campo({
   id,
   label,
   value,
-  onChange,
+  onSave,
   placeholder,
 }: {
   id: string
   label: string
   value: string
-  onChange: (value: string) => void
+  onSave: (value: string) => Promise<boolean>
   placeholder?: string
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <InputSalvavel id={id} valor={value} placeholder={placeholder} aoSalvar={onSave} />
     </div>
   )
 }

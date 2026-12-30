@@ -1,11 +1,25 @@
 import path from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  server: {
+    // A API só aceita escritas de origens conhecidas (por padrão, esta porta):
+    // melhor falhar do que subir em outra e recusar toda gravação.
+    port: 5173,
+    strictPort: true,
+    // Mesma origem para o cookie de sessão. O header `Origin` passa como veio (a API
+    // o confere). O `vite preview` herda este proxy.
+    proxy: {
+      '/api': {
+        target: loadEnv(mode, __dirname, 'API_').API_PROXY_ALVO || 'http://127.0.0.1:3000',
+        changeOrigin: false,
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -33,8 +47,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Fase 1: sem back-end real, então cachear o app shell (JS/CSS/HTML)
-        // já é suficiente para navegar offline com os dados mockados.
+        // Só o app shell (JS/CSS/HTML): os dados vêm sempre da API.
         globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
         // `/api` é a API (mesma origem): o service worker não responde com o app.
         navigateFallbackDenylist: [/^\/api(\/|$)/],
@@ -46,4 +59,4 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
-})
+}))

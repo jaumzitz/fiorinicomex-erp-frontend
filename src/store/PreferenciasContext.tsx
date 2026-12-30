@@ -1,25 +1,54 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
-import { preferenciasSistemaPadrao } from '@/data/mock-data'
+import { useEstadoAtual } from '@/hooks/use-estado-atual'
+import { api } from '@/lib/api/cliente'
+import { gravar } from '@/lib/api/gravacao'
 import { formatarNumeroPi } from '@/lib/numero-pi'
 import type { PreferenciasSistema } from '@/types/domain'
 
 interface PreferenciasContextValue {
   preferencias: PreferenciasSistema
-  atualizarPreferencias: (patch: Partial<PreferenciasSistema>) => void
+  /** `false` quando nada foi gravado. */
+  atualizarPreferencias: (patch: Partial<PreferenciasSistema>) => Promise<boolean>
+  /** Relê do servidor (o contador anda a cada PI criado). */
+  recarregarPreferencias: () => Promise<void>
 }
 
 const PreferenciasContext = createContext<PreferenciasContextValue | null>(null)
 
-export function PreferenciasProvider({ children }: { children: ReactNode }) {
-  const [preferencias, setPreferencias] = useState<PreferenciasSistema>(preferenciasSistemaPadrao)
+const ROTA = '/interno/preferencias'
 
-  function atualizarPreferencias(patch: Partial<PreferenciasSistema>) {
-    setPreferencias((atual) => ({ ...atual, ...patch }))
+export function PreferenciasProvider({
+  inicial,
+  children,
+}: {
+  inicial: PreferenciasSistema
+  children: ReactNode
+}) {
+  const [preferencias, , mudarPreferencias] = useEstadoAtual(inicial)
+
+  async function recarregarPreferencias() {
+    const novas = await api.get<PreferenciasSistema>(ROTA)
+    mudarPreferencias(() => novas)
+  }
+
+  async function atualizarPreferencias(patch: Partial<PreferenciasSistema>) {
+    const resultado = await gravar(
+      'preferencias',
+      async () => {
+        const novas = await api.patch<PreferenciasSistema>(ROTA, patch)
+        mudarPreferencias(() => novas)
+        return true
+      },
+      recarregarPreferencias,
+    )
+    return resultado === true
   }
 
   return (
-    <PreferenciasContext.Provider value={{ preferencias, atualizarPreferencias }}>
+    <PreferenciasContext.Provider
+      value={{ preferencias, atualizarPreferencias, recarregarPreferencias }}
+    >
       {children}
     </PreferenciasContext.Provider>
   )

@@ -3,6 +3,8 @@ import type { Usuario } from '@/types/domain'
 import {
   ErroAutenticacao,
   ErroEtapaExpirada,
+  SENHA_TAMANHO_MAXIMO,
+  SENHA_TAMANHO_MINIMO,
   sessaoDe,
   type EtapaLogin,
   type ProvedorAutenticacao,
@@ -10,11 +12,10 @@ import {
 } from './provedor'
 
 /**
- * ATENÇÃO — A CONFERIR QUANDO A API EXISTIR. Os caminhos, os corpos, os campos
- * das respostas e o código de erro abaixo seguem a documentação do Better Auth
- * como a conhecemos (plugin `twoFactor`), sem versão instalada para verificar.
- * Tudo o que depende do Better Auth está neste arquivo; o contrato está em
- * docs/07-contrato-api.md, seção 2.1. Caminhos relativos à base (`/api`).
+ * Login pela nossa API (Better Auth). Caminhos, corpos e códigos de erro
+ * conferidos contra o back-end (`docs/07-contrato-api.md` de lá, seção 2.1).
+ * Tudo o que depende do Better Auth está neste arquivo. Caminhos relativos à
+ * base (`/api`).
  */
 const ROTAS = {
   entrar: '/auth/sign-in/email',
@@ -27,9 +28,6 @@ const ROTAS = {
   /** Rota nossa, não do Better Auth. */
   eu: '/interno/eu',
 } as const
-
-/** Código de erro para "a etapa do segundo fator venceu" (também a conferir). */
-const CODIGO_ETAPA_EXPIRADA = 'INVALID_TWO_FACTOR_COOKIE'
 
 interface RespostaEntrar {
   twoFactorRedirect?: boolean
@@ -46,13 +44,27 @@ function postar<T>(caminho: string, corpo: unknown) {
   return api.post<T>(caminho, corpo, { autenticada: false })
 }
 
-/** `postar` traduzindo a recusa do servidor em `ErroAutenticacao`. Rede, 429 e 5xx passam como `ErroApi`. */
+/** `postar` traduzindo a recusa do servidor em `ErroAutenticacao`. Rede, 422, 429 e 5xx passam como `ErroApi`. */
 async function postarCredencial<T>(caminho: string, corpo: unknown, mensagemRecusa: string): Promise<T> {
   try {
     return await postar<T>(caminho, corpo)
   } catch (erro) {
     if (erro instanceof ErroApi && erro.tipo === 'http') {
-      if (erro.codigo === CODIGO_ETAPA_EXPIRADA) throw new ErroEtapaExpirada()
+      switch (erro.codigo) {
+        case 'INVALID_TWO_FACTOR_COOKIE':
+          throw new ErroEtapaExpirada()
+        // Códigos errados demais: o desafio morreu, volta para a senha.
+        case 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE':
+          throw new ErroEtapaExpirada('Muitos códigos errados. Entre novamente com e-mail e senha.')
+        case 'PASSWORD_TOO_SHORT':
+        case 'PASSWORD_TOO_LONG':
+          throw new ErroAutenticacao(
+            `A senha precisa ter de ${SENHA_TAMANHO_MINIMO} a ${SENHA_TAMANHO_MAXIMO} caracteres.`,
+          )
+        // Endereço não autorizado no servidor: não é senha errada.
+        case 'origem_invalida':
+          throw erro
+      }
       if ([400, 401, 403].includes(erro.status)) throw new ErroAutenticacao(mensagemRecusa)
     }
     throw erro
@@ -95,13 +107,13 @@ export function criarProvedorApi(): ProvedorAutenticacao {
   }
 
   return {
-    nome: 'api',
-
     async iniciar() {
-      // Sem cookie, sem TOTP ou sem rede: anônimo. A API é quem recusa sessão sem segundo fator.
       try {
         return await carregarSessao()
-      } catch {
+      } catch (erro) {
+        // Sem resposta do servidor não dá para saber se há sessão: quem chama mostra
+        // "indisponível". Sem cookie (401) ou sem TOTP (403) é anônimo.
+        if (erro instanceof ErroApi && (erro.tipo !== 'http' || erro.status >= 500)) throw erro
         return null
       }
     },

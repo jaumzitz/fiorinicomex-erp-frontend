@@ -17,9 +17,9 @@ Leia nesta ordem se for a primeira vez no projeto:
 
 1. **[01-dominio-negocio.md](01-dominio-negocio.md)** — o que é a Fiorini Comex, glossário
    do domínio (PI, DI, Numerário, etc.), fluxo de status, papéis de empresa.
-2. **[02-frontend.md](02-frontend.md)** — arquitetura do front-end atual (Fase 1):
+2. **[02-frontend.md](02-frontend.md)** — arquitetura do front-end atual:
    stack, estrutura de pastas, gerenciamento de estado, padrões de UI, e
-   lacunas conhecidas que o back-end precisa resolver.
+   lacunas conhecidas.
 3. **[03-modelo-dominio.md](03-modelo-dominio.md)** — as entidades e campos do domínio,
    como estão modeladas hoje em TypeScript (`src/types/domain.ts`), com o
    significado de cada campo.
@@ -38,26 +38,18 @@ comandos, convenções e as armadilhas conhecidas do código.
 
 ## Estado do projeto (resumo rápido)
 
-*Atualizado em 2026-12-21.*
+*Atualizado em 2026-12-29.*
 
-- **Fase atual**: front-end considerado **pronto por ora** (React 19 + Vite +
-  TypeScript + Tailwind v4, PWA instalável), rodando inteiramente sobre
-  **dados mockados em memória** (`src/data/mock-data.ts` + React Context).
-  Não há back-end, banco de dados real, nem autenticação — tudo isso é o
-  próximo passo. Um `F5` descarta qualquer alteração feita na sessão.
-- **Implantação decidida (2026-12-21): VPS Hostinger** com Caddy, API Node,
-  PostgreSQL e arquivos em disco. Ver
-  [08-implantacao-vps.md](08-implantacao-vps.md). A AWS foi descartada por custo.
-- **Próximo passo**: provisionar o VPS, escrever a API e depois substituir os
-  Context providers mockados por chamadas a ela, mantendo os mesmos nomes de
-  campo (em português, `camelCase` no front, `snake_case` no banco).
-- Existe um rascunho de migração SQL em `db/migrations/`, mantido em
-  sincronia com o modelo de domínio atual — ver [04-schema-banco.md](04-schema-banco.md).
-  Nenhuma instância provisionada ainda.
+- **Front ligado à API** (React 19 + Vite + TypeScript + Tailwind v4, PWA
+  instalável): login com TOTP e dados no PostgreSQL, pelo repositório
+  `fiorinicomex-erp-backend`, que é a fonte de verdade de schema, contrato,
+  segurança e implantação (os documentos 04, 06, 07 e 08 daqui estão
+  congelados).
+- **Implantação decidida (2026-12-21): VPS Hostinger.** A AWS foi descartada por
+  custo. Nada implantado ainda.
 - Telas prontas: Boas-vindas, Processos de Importação (tabela/cards/kanban +
-  drawer do PI), Cadastro de Empresas, BI, Administração (incl. usuários e
-  preferências de sistema) e Login (sessão e rotas protegidas em modo mock). Falta o Portal do Cliente,
-  que é uma aplicação à parte.
+  drawer do PI), Cadastro de Empresas, BI, Administração e Login. Falta o Portal
+  do Cliente, que é uma aplicação à parte.
 - Repositório: `https://github.com/jaumzitz/fiorinicomex-erp-frontend`,
   branch de trabalho `develop`.
 

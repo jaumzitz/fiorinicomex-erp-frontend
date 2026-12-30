@@ -8,13 +8,13 @@ import type { EmpresaConfig } from '@/types/domain'
 export default function AdminPagamento() {
   const { empresa, atualizarEmpresa } = useEmpresaConfig()
 
-  function campo(chave: keyof EmpresaConfig) {
+  function campo(chave: 'razaoSocial') {
     return (valor: string) => atualizarEmpresa({ [chave]: valor })
   }
 
   function campoBancario(chave: keyof EmpresaConfig['dadosBancarios']) {
-    return (valor: string) =>
-      atualizarEmpresa({ dadosBancarios: { ...empresa.dadosBancarios, [chave]: valor } })
+    // Só o que mudou: não regrava os outros dados bancários.
+    return (valor: string) => atualizarEmpresa({ dadosBancarios: { [chave]: valor } })
   }
 
   return (
@@ -39,32 +39,32 @@ export default function AdminPagamento() {
                   id="razao-social"
                   label="Razão social"
                   value={empresa.razaoSocial}
-                  onChange={campo('razaoSocial')}
+                  onSave={campo('razaoSocial')}
                 />
               </div>
               <Campo
                 id="banco"
                 label="Banco"
                 value={empresa.dadosBancarios.banco}
-                onChange={campoBancario('banco')}
+                onSave={campoBancario('banco')}
               />
               <Campo
                 id="agencia"
                 label="Agência"
                 value={empresa.dadosBancarios.agencia}
-                onChange={campoBancario('agencia')}
+                onSave={campoBancario('agencia')}
               />
               <Campo
                 id="conta"
                 label="Conta corrente"
                 value={empresa.dadosBancarios.conta}
-                onChange={campoBancario('conta')}
+                onSave={campoBancario('conta')}
               />
               <Campo
                 id="pix"
                 label="PIX"
                 value={empresa.dadosBancarios.pix}
-                onChange={campoBancario('pix')}
+                onSave={campoBancario('pix')}
               />
             </div>
           </CardContent>

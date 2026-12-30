@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useEnvioAcesso } from '@/hooks/use-envio-acesso'
 import { SENHA_TAMANHO_MAXIMO, SENHA_TAMANHO_MINIMO } from '@/lib/auth/provedor'
-import { MOCK_TOKEN_REDEFINICAO } from '@/lib/auth/provedor-mock'
 import { useAuth } from '@/store/AuthContext'
 
 /**
@@ -17,7 +16,7 @@ import { useAuth } from '@/store/AuthContext'
  * link recusado pela API antes de chegar aqui.
  */
 export default function RedefinirSenha() {
-  const { redefinirSenha } = useAuth()
+  const { redefinirSenha, status, sair } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   // Lido uma vez: o token passa a viver só na memória deste componente.
   const [link] = useState(() => ({
@@ -27,7 +26,7 @@ export default function RedefinirSenha() {
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [concluido, setConcluido] = useState(false)
-  const [divergente, setDivergente] = useState(false)
+  const [problema, setProblema] = useState<string | null>(null)
   const { enviando, erro, enviar } = useEnvioAcesso()
 
   // Tira o token da barra de endereço (e desta entrada do histórico).
@@ -35,19 +34,26 @@ export default function RedefinirSenha() {
     if (searchParams.size > 0) setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
-  const titulo = link.convite ? 'Definir sua senha' : 'Redefinir senha'
+  const titulo = link.convite ? 'Defina sua senha' : 'Redefinir senha'
 
   function aoEnviar(e: FormEvent) {
     e.preventDefault()
     const token = link.token
     if (!token) return
-    if (senha !== confirmacao) {
-      setDivergente(true)
+    // A API recusaria: valida antes de gastar o link.
+    if (senha.length < SENHA_TAMANHO_MINIMO || senha.length > SENHA_TAMANHO_MAXIMO) {
+      setProblema(`Use de ${SENHA_TAMANHO_MINIMO} a ${SENHA_TAMANHO_MAXIMO} caracteres.`)
       return
     }
-    setDivergente(false)
+    if (senha !== confirmacao) {
+      setProblema('As senhas não são iguais.')
+      return
+    }
+    setProblema(null)
     void enviar(async () => {
       await redefinirSenha(token, senha)
+      // Uma sessão aberta neste navegador impediria de chegar ao login.
+      if (status === 'autenticado') await sair()
       setSenha('')
       setConfirmacao('')
       setConcluido(true)
@@ -89,7 +95,6 @@ export default function RedefinirSenha() {
     <TelaAcesso
       titulo={titulo}
       descricao={`Use pelo menos ${SENHA_TAMANHO_MINIMO} caracteres`}
-      dicaSimulacao={`Só o token "${MOCK_TOKEN_REDEFINICAO}" é aceito; a senha não é guardada.`}
     >
       <form onSubmit={aoEnviar} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
@@ -101,8 +106,6 @@ export default function RedefinirSenha() {
             className="text-base md:text-sm"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
-            minLength={SENHA_TAMANHO_MINIMO}
-            maxLength={SENHA_TAMANHO_MAXIMO}
             required
           />
         </div>
@@ -115,12 +118,11 @@ export default function RedefinirSenha() {
             className="text-base md:text-sm"
             value={confirmacao}
             onChange={(e) => setConfirmacao(e.target.value)}
-            maxLength={SENHA_TAMANHO_MAXIMO}
             required
           />
         </div>
 
-        <MensagemErro>{divergente ? 'As senhas não são iguais.' : erro}</MensagemErro>
+        <MensagemErro>{problema ?? erro}</MensagemErro>
 
         <Button type="submit" className="w-full" disabled={enviando}>
           {enviando ? 'Salvando...' : 'Salvar senha'}

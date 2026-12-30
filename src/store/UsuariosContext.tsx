@@ -1,39 +1,71 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
-import { usuarios as usuariosIniciais } from '@/data/mock-data'
-import { hoje } from '@/lib/date'
+import { useEstadoAtual } from '@/hooks/use-estado-atual'
+import { api } from '@/lib/api/cliente'
+import { corpoPatch, gravar } from '@/lib/api/gravacao'
 import type { Usuario } from '@/types/domain'
+
+/** `email` é o login e não muda (a API recusa o campo). */
+type PatchUsuario = Partial<Pick<Usuario, 'nome' | 'cargo' | 'papel'>>
+
+/** A conta nasce por convite: a API envia o link para definir a senha. */
+type NovoUsuario = Pick<Usuario, 'nome' | 'email' | 'cargo' | 'papel'>
 
 interface UsuariosContextValue {
   usuarios: Usuario[]
-  criarUsuario: (dados: { nome: string; email: string; cargo?: string }) => Usuario
-  atualizarUsuario: (id: string, patch: Partial<Usuario>) => void
-  alternarAtivoUsuario: (id: string) => void
+  /** `null` se não foi criado (o usuário já foi avisado). */
+  criarUsuario: (dados: NovoUsuario) => Promise<Usuario | null>
+  // `false` quando nada foi gravado.
+  atualizarUsuario: (id: string, patch: PatchUsuario) => Promise<boolean>
+  alternarAtivoUsuario: (id: string) => Promise<boolean>
 }
 
 const UsuariosContext = createContext<UsuariosContextValue | null>(null)
 
-export function UsuariosProvider({ children }: { children: ReactNode }) {
-  const [usuarios, setUsuarios] = useState<Usuario[]>(usuariosIniciais)
+const ROTA = '/interno/usuarios'
+const rota = (id: string) => `${ROTA}/${encodeURIComponent(id)}`
 
-  function criarUsuario(dados: { nome: string; email: string; cargo?: string }) {
-    const novo: Usuario = {
-      id: crypto.randomUUID(),
-      criadoEm: hoje(),
-      ativo: true,
-      ...dados,
-    }
-    setUsuarios((atual) => [novo, ...atual])
-    return novo
+export function UsuariosProvider({
+  inicial,
+  children,
+}: {
+  inicial: Usuario[]
+  children: ReactNode
+}) {
+  const [usuarios, atual, mudarUsuarios] = useEstadoAtual(inicial)
+
+  const criarUsuario: UsuariosContextValue['criarUsuario'] = (dados) =>
+    gravar('usuarios:novo', async () => {
+      const novo = await api.post<Usuario>(ROTA, dados)
+      mudarUsuarios((lista) => [novo, ...lista])
+      return novo
+    })
+
+  async function escrever(id: string, tarefa: (usuario: Usuario) => Promise<Usuario>) {
+    const resultado = await gravar(
+      id,
+      async () => {
+        const usuario = atual.current.find((u) => u.id === id)
+        if (!usuario) return true
+        const novo = await tarefa(usuario)
+        mudarUsuarios((lista) => lista.map((u) => (u.id === id ? novo : u)))
+        return true
+      },
+      async () => {
+        const lista = await api.get<Usuario[]>(ROTA)
+        mudarUsuarios(() => lista)
+      },
+    )
+    return resultado === true
   }
 
-  function atualizarUsuario(id: string, patch: Partial<Usuario>) {
-    setUsuarios((atual) => atual.map((u) => (u.id === id ? { ...u, ...patch } : u)))
-  }
+  const atualizarUsuario = (id: string, patch: PatchUsuario) =>
+    escrever(id, () => api.patch<Usuario>(rota(id), corpoPatch(patch)))
 
-  function alternarAtivoUsuario(id: string) {
-    setUsuarios((atual) => atual.map((u) => (u.id === id ? { ...u, ativo: !u.ativo } : u)))
-  }
+  const alternarAtivoUsuario = (id: string) =>
+    escrever(id, (usuario) =>
+      api.post<Usuario>(`${rota(id)}/${usuario.ativo ? 'inativar' : 'reativar'}`),
+    )
 
   return (
     <UsuariosContext.Provider

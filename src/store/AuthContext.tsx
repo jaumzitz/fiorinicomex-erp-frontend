@@ -10,11 +10,13 @@ import {
 } from 'react'
 
 import { configurarClienteApi } from '@/lib/api/cliente'
-import { criarProvedorPadrao } from '@/lib/auth'
+import { aguardarEscritas } from '@/lib/api/gravacao'
+import { criarProvedorApi } from '@/lib/auth/provedor-api'
 import type { EtapaLogin, ProvedorAutenticacao, Sessao } from '@/lib/auth/provedor'
 import type { PapelUsuario, Usuario } from '@/types/domain'
 
-export type StatusAutenticacao = 'carregando' | 'autenticado' | 'anonimo'
+/** `indisponivel`: o servidor não respondeu, não se sabe se há sessão. */
+export type StatusAutenticacao = 'carregando' | 'autenticado' | 'anonimo' | 'indisponivel'
 
 interface AuthContextValue {
   usuario: Usuario | null
@@ -23,12 +25,13 @@ interface AuthContextValue {
   /**
    * Muda a cada `sair()`. `App.tsx` usa como `key` dos providers de negócio:
    * remontá-los descarta o estado em memória do usuário anterior
-   * (docs/06-seguranca.md seção 5). Hoje volta ao seed do mock; com a API, aos
-   * dados vazios até o próximo carregamento.
+   * (docs/06-seguranca.md seção 5), até o próximo carregamento.
    */
   idSessao: number
-  /** `true` enquanto o provedor é o mock (senha e código não são verificados). */
-  simulado: boolean
+  /** `true` quando o servidor recusou a sessão (401), até o próximo login. */
+  sessaoExpirada: boolean
+  /** Refaz a restauração da sessão depois de `indisponivel`. */
+  tentarNovamente: () => void
   /** `true` se o último `sair()` não conseguiu apagar a sessão no servidor. */
   falhaAoSair: boolean
   /** E-mail e senha. Não autentica: devolve a etapa do segundo fator. */
@@ -57,17 +60,23 @@ const AuthContext = createContext<AuthContextValue | null>(null)
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Um provedor por montagem do app (o lazy init garante instância única).
-  const [provedor] = useState<ProvedorAutenticacao>(criarProvedorPadrao)
+  const [provedor] = useState<ProvedorAutenticacao>(criarProvedorApi)
   const [sessao, setSessao] = useState<Sessao | null>(null)
   const [status, setStatus] = useState<StatusAutenticacao>('carregando')
   const [idSessao, setIdSessao] = useState(0)
   const [falhaAoSair, setFalhaAoSair] = useState(false)
+  const [sessaoExpirada, setSessaoExpirada] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
+  /** Evita encerrar de novo uma sessão que já acabou. */
+  const temSessao = useRef(false)
   /** Sessão pronta, esperando o usuário guardar os códigos de recuperação. */
   const sessaoPendente = useRef<Sessao | null>(null)
 
   const aplicarSessao = useCallback((nova: Sessao) => {
     sessaoPendente.current = null
+    temSessao.current = true
     setFalhaAoSair(false)
+    setSessaoExpirada(false)
     setSessao(nova)
     setStatus('autenticado')
   }, [])
@@ -78,16 +87,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .iniciar()
       .then((restaurada) => {
         if (cancelado) return
+        temSessao.current = restaurada !== null
         setSessao(restaurada)
         setStatus(restaurada ? 'autenticado' : 'anonimo')
       })
       .catch(() => {
-        if (!cancelado) setStatus('anonimo')
+        if (!cancelado) setStatus('indisponivel')
       })
     return () => {
       cancelado = true
     }
-  }, [provedor])
+  }, [provedor, tentativa])
+
+  const tentarNovamente = useCallback(() => {
+    setStatus('carregando')
+    setTentativa((n) => n + 1)
+  }, [])
 
   const entrar = useCallback(
     (email: string, senha: string) => {
@@ -137,6 +152,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const sair = useCallback(async () => {
+    temSessao.current = false
+    await aguardarEscritas()
     try {
       await provedor.sair()
       setFalhaAoSair(false)
@@ -154,6 +171,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     configurarClienteApi({
       aoNaoAutorizado: () => {
+        if (!temSessao.current) return
+        setSessaoExpirada(true)
         void sair()
       },
     })
@@ -165,7 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       papel: sessao?.papel ?? null,
       status,
       idSessao,
-      simulado: provedor.nome === 'mock',
+      sessaoExpirada,
+      tentarNovamente,
       falhaAoSair,
       entrar,
       verificarCodigo,
@@ -181,7 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessao,
       status,
       idSessao,
-      provedor,
+      sessaoExpirada,
+      tentarNovamente,
       falhaAoSair,
       entrar,
       verificarCodigo,

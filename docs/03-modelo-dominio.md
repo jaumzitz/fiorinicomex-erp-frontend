@@ -55,7 +55,7 @@ para montar o cabeçalho do Numerário e a identidade visual do app (logo,
 |---|---|---|
 | `nome`, `razaoSocial`, `cnpj`, `responsavel`, `endereco`, `email`, `telefone` | string | dados institucionais |
 | `dadosBancarios` | `DadosBancarios` (`banco`, `agencia`, `conta`, `pix`, todos string) | exibidos no rodapé do Numerário |
-| `logoHorizontalUrl?`, `iconeUrl?` | string | hoje são object URLs locais (upload não persiste); no banco ficam os caminhos dos arquivos (`logo_horizontal_caminho`, `icone_caminho`) e a URL é montada pela API |
+| `logoHorizontalUrl?`, `iconeUrl?` | string | URLs públicas montadas pela API (`/api/publico/identidade/{logo,icone}?v=...`), só leitura: mudam pelo upload |
 
 ## `PreferenciasSistema`
 
@@ -67,7 +67,7 @@ Gerenciada por `PreferenciasContext` (`usePreferencias()`), tela em
 | Campo | Tipo | Observação |
 |---|---|---|
 | `separadorNumeroPi` | `SeparadorNumeroPi` (`'hifen'` \| `'nenhum'`) | controla só a **exibição** do número do PI (`PI-123` vs `PI123`) — o valor armazenado em `ProcessoImportacao.numero` nunca muda, é sempre `PI-{sequência}` |
-| `proximoNumeroPi` | number | número que o próximo PI vai receber, para continuar uma numeração existente (ex.: ao instalar no computador do cliente). Nunca vale menos que o maior PI + 1. No banco não fica em `preferencias_sistema`: é `pi_contador.ultimo_numero + 1` |
+| `proximoNumeroPi` | number | número que o próximo PI vai receber, para continuar uma numeração existente (ex.: ao instalar no computador do cliente). Nunca vale menos que o maior PI + 1. No banco é uma sequence, então pode haver saltos |
 
 Formatação e normalização ficam em `src/lib/numero-pi.ts`:
 - `formatarNumeroPi(numero, separador)` — transforma o valor canônico para
@@ -104,7 +104,7 @@ Rótulos e unidades: `CAMPO_CONFIGURACAO_SEGURANCA_LABELS` e
 `CAMPO_CONFIGURACAO_SEGURANCA_UNIDADES`; lista de campos em
 `CAMPOS_CONFIGURACAO_SEGURANCA`. `auditoria` é só infraestrutura (ver
 [04-schema-banco.md](04-schema-banco.md)), sem tipo em `domain.ts`. O link por
-PI e o OTP não existem na etapa local; os parâmetros continuam gravados.
+PI e o OTP ainda não existem; os parâmetros já são gravados.
 
 ## `Usuario`
 
@@ -114,7 +114,7 @@ PI e o OTP não existem na etapa local; os parâmetros continuam gravados.
 | `nome` | string | |
 | `email` | string | |
 | `cargo` | string \| undefined | opcional |
-| `criadoEm` | string (data) | |
+| `criadoEm` | string (instante ISO) | |
 | `ativo` | boolean | soft delete — mesmo padrão de `Empresa`/`ContatoEmpresa`; "inativar" revoga o acesso sem apagar o registro |
 | `papel` | `PapelUsuario` (`'admin'` \| `'desenvolvedor'`) \| undefined | opcional no front; ausente = `admin`. Espelha `usuarios.papel` (default `admin`) do banco. Rótulos em `PAPEL_USUARIO_LABELS`. No banco há também `usuarios.auth_id` (único, nullable), que é infraestrutura de auth e não existe em `Usuario` |
 
@@ -122,9 +122,9 @@ Tela própria em `/admin/usuarios` (`UsuariosContext` / `useUsuarios()`), com
 listagem (tabela no desktop, cards no mobile), criação, edição e
 inativar/ativar — mesmo padrão de `EmpresasCadastradasContext`.
 
-**Isso ainda não é autenticação.** A sessão do front é um mock
-(`src/lib/auth/`) que ainda não valida senha. `usuarios.auth_id` fica vazio até existir
-login de verdade.
+A conta nasce por convite (a API envia o link para definir a senha) e o
+`email`, que é o login, não muda depois. `auth_id` é infraestrutura e não
+chega ao front.
 
 ## `ProcessoImportacao` (o PI — entidade central)
 
@@ -166,7 +166,7 @@ coluna abaixo indica onde cada campo aparece.
 | `numerario` | `Numerario` \| undefined | não | Financeiro | ver seção própria abaixo — 1:1 opcional |
 | `numerarioEnviadoEm` | string (data) | não | Financeiro | "Data de emissão" |
 | `numerarioPagoEm` | string (data) | não | Financeiro | "Data de pagamento" |
-| `criadoEm`, `atualizadoEm` | string (data) | sim | — | `atualizadoEm` é atualizado automaticamente a cada `atualizarProcesso()` |
+| `criadoEm`, `atualizadoEm` | string (instante ISO) | sim | — | preenchidos pelo servidor |
 | `comentarios` | `Comentario[]` | sim (pode ser vazio) | Comentários | 1:N |
 | `anexos` | `Anexo[]` | sim (pode ser vazio) | Anexos | 1:N |
 
@@ -192,7 +192,7 @@ entidade com identidade própria para comportar quantidade e edição in-place.
 
 | Campo | Tipo | Observação |
 |---|---|---|
-| `id` | string (uuid) | hoje gerado no front (`crypto.randomUUID()`); com a API, passa a ser gerado pelo servidor |
+| `id` | string (uuid) | gerado pelo servidor |
 | `nome` | string | texto livre, pode estar vazio enquanto a linha acabou de ser criada |
 | `quantidade` | number | número solto, a unidade é o campo separado abaixo |
 | `unidadeMedida` | `UnidadeMedida` (`'kg'` \| `'unidade'` \| `'caixa'` \| `'tonelada'` \| `'litro'` \| `'m3'`) | implementado 2026-09-27, default `'unidade'`. Espelha `processo_produtos.unidade_medida` no schema |
@@ -231,7 +231,7 @@ tributo/despesa sugeridas ao preencher `ItemTributo.descricao`.
 | Campo | Tipo | Observação |
 |---|---|---|
 | `id` | string (uuid) | identificador (acrescentado 2026-12-22) |
-| `nome` | string | único sem diferenciar maiúsculas; o `TributosCatalogoContext` mockado ainda identifica o item por ele |
+| `nome` | string | único sem diferenciar maiúsculas; a API identifica o item pelo `id` |
 | `ativo` | boolean | soft delete — item inativo some das sugestões mas nunca é removido |
 | `padrao` | boolean | entra automaticamente em todo numerário novo (ver `criarNumerario()` em `ProcessoDrawer.tsx`) — filtra por `padrao && ativo`. Alternado pelo botão "Padrão" em `/admin/tributos`. Um item recém-criado nasce com `padrao: false`; o usuário decide explicitamente marcá-lo |
 
@@ -245,10 +245,10 @@ ICMS*.
 | Campo | Tipo | Observação |
 |---|---|---|
 | `id` | string (uuid) | |
-| `autor` | string | hoje sempre `"Fiorini"` (não há multi-usuário ainda); texto de exibição/legado, continua obrigatório |
+| `autor` | string | nome de quem escreveu, preenchido pelo servidor |
 | `usuarioId` | string (uuid → Usuario) \| undefined | autor como usuário do sistema (`comentarios.usuario_id`, FK nullable); ausente em legado |
 | `texto` | string | |
-| `criadoEm` | string (data) | |
+| `criadoEm` | string (instante ISO) | |
 | `visivelNoPortal` | boolean | **default `false`** — usuário decide explicitamente exibir no portal; a UI rotula os dois estados como "Visível no portal" / "Visível só para mim" |
 | `estagio` | `PiStatus` \| undefined | status do PI no momento do comentário, para dar contexto na timeline |
 | `ativo` | boolean | soft delete — "inativar" um comentário some da timeline mas nunca remove o registro (resolvido 2026-08-15) |
@@ -262,16 +262,24 @@ ICMS*.
 | `nomeOriginal` | string \| undefined | nome exatamente como enviado (`anexos.nome_original`); só leitura, nunca exposto ao portal |
 | `tipoMime` | string \| undefined | tipo MIME validado no upload (`anexos.tipo_mime`) |
 | `tamanhoBytes` | number | `>= 0` (CHECK no banco) |
-| `enviadoEm` | string (data) | exibido na linha do anexo |
+| `enviadoEm` | string (instante ISO) | exibido na linha do anexo |
 | `visivelNoPortal` | boolean | **default `false`**, igual comentário, mesmos rótulos |
-| `url` | string \| undefined | hoje é um `URL.createObjectURL()` local (não sobrevive a reload); no back-end vira uma rota de download da API (no banco fica `anexos.caminho_arquivo`). Quando presente, o nome do arquivo vira link de abrir e aparece o botão de download; a miniatura quadrada da linha mostra a imagem quando a extensão é de imagem |
+
+O arquivo não tem URL no tipo: baixa por
+`/api/interno/processos/{pi}/anexos/{anexo}/download` (imagem abre no
+navegador e vira miniatura; o resto é download).
+
+O upload segue a configuração de anexos: `TipoAnexoCatalogo` (`chave`,
+`rotulo`, `extensoes`, `mime`), `TiposAnexoAceitos` (o que vale agora) e
+`ConfiguracaoAnexos` (escolha do `admin` em `/admin/anexos`, com `tetoMb`).
 
 Diferente de comentários, **anexo é excluído de verdade** (`removerAnexo`,
-sem soft delete), atrás de um diálogo de confirmação. Ao ligar o back-end, essa
-exclusão precisa remover também o arquivo em disco.
+sem soft delete), atrás de um diálogo de confirmação. A API apaga também o
+arquivo em disco.
 
 ## Como fica no banco
 
 Dinheiro, câmbio e quantidade são `number` aqui e `numeric` no Postgres;
-`criadoEm`, `atualizadoEm` e `enviadoEm` são datas aqui e instantes UTC lá.
-Ver [04-schema-banco.md](04-schema-banco.md).
+`criadoEm`, `atualizadoEm` e `enviadoEm` são instantes ISO, gravados em UTC e
+exibidos no fuso de São Paulo (`formatarData()`). Os demais campos de data são
+`YYYY-MM-DD`. O schema é o do repositório do back-end.

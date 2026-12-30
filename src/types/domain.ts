@@ -125,20 +125,22 @@ export interface Usuario {
   nome: string
   email: string
   cargo?: string
+  /** Instante ISO 8601, do servidor. */
   criadoEm: string
   /** Soft delete — usuário inativo perde o acesso mas nunca é removido. */
   ativo: boolean
-  /** Papel interno. Ausente = `admin` (padrão do banco; Fase 1 não distingue papéis). */
+  /** Papel interno. Ausente = `admin` (padrão do banco). */
   papel?: PapelUsuario
 }
 
 export interface Comentario {
   id: string
-  /** Texto de exibição (legado/Fase 1). Com auth real, `usuarioId` é a referência. */
+  /** Nome de exibição; a referência é `usuarioId`. */
   autor: string
   /** Autor como usuário do sistema (FK). Ausente em comentários legados. */
   usuarioId?: string
   texto: string
+  /** Instante ISO 8601, do servidor. */
   criadoEm: string
   visivelNoPortal: boolean
   estagio?: PiStatus
@@ -156,10 +158,36 @@ export interface Anexo {
   tipoMime?: string
   /** Tamanho em bytes, `>= 0`. */
   tamanhoBytes: number
+  /** Instante ISO 8601, do servidor. O arquivo é baixado por rota própria da API. */
   enviadoEm: string
   visivelNoPortal: boolean
-  /** URL local (object URL) do arquivo, quando disponível nesta sessão. */
-  url?: string
+}
+
+/** Tipo de arquivo do catálogo fechado da API. */
+export interface TipoAnexoCatalogo {
+  chave: string
+  rotulo: string
+  extensoes: string[]
+  mime: string
+}
+
+/** O que o upload de anexos aceita agora. */
+export interface TiposAnexoAceitos {
+  tipos: TipoAnexoCatalogo[]
+  tamanhoMaximoMb: number
+  tamanhoMaximoBytes: number
+}
+
+/** Escolha do administrador dentro do catálogo (tela `/admin/anexos`). */
+export interface ConfiguracaoAnexos {
+  tiposPermitidos: string[]
+  tamanhoMaximoMb: number
+  /** Teto fixo do servidor. */
+  tetoMb: number
+  catalogo: TipoAnexoCatalogo[]
+  atualizadoEm?: string
+  /** `Usuario.id` de quem alterou por último. */
+  atualizadoPor?: string
 }
 
 export interface ItemTributo {
@@ -226,9 +254,9 @@ export interface PreferenciasSistema {
   /** Formato de exibição do número do PI (PI-123 vs PI123). A busca sempre entende os dois formatos independente desta escolha. */
   separadorNumeroPi: SeparadorNumeroPi
   /**
-   * Número que o próximo PI criado deve receber (ex.: continuar a numeração de
-   * uma planilha). Nunca vale menos que o maior PI existente + 1. No banco é
-   * `pi_contador.ultimo_numero + 1`.
+   * Número que o próximo PI criado vai receber (ex.: continuar a numeração de
+   * uma planilha). Nunca vale menos que o maior PI existente + 1. No banco é uma
+   * sequence: pode haver saltos depois de um cadastro que falhou.
    */
   proximoNumeroPi: number
 }
@@ -361,6 +389,7 @@ export interface ProcessoImportacao {
   canalParametrizacao?: CanalParametrizacao
   dataEncerramento?: string
   produtos: Produto[]
+  /** Instantes ISO 8601, do servidor. */
   criadoEm: string
   atualizadoEm: string
   comentarios: Comentario[]

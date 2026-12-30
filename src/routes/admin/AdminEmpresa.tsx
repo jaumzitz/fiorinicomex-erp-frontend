@@ -8,7 +8,7 @@ import type { EmpresaConfig } from '@/types/domain'
 export default function AdminEmpresa() {
   const { empresa, atualizarEmpresa } = useEmpresaConfig()
 
-  function campo(chave: keyof EmpresaConfig) {
+  function campo(chave: Exclude<keyof EmpresaConfig, 'dadosBancarios'>) {
     return (valor: string) => atualizarEmpresa({ [chave]: valor })
   }
 
@@ -29,36 +29,36 @@ export default function AdminEmpresa() {
         <Card>
           <CardContent>
             <div className="grid max-w-lg grid-cols-1 gap-4 sm:grid-cols-2">
-              <Campo id="nome-empresa" label="Nome" value={empresa.nome} onChange={campo('nome')} />
+              <Campo id="nome-empresa" label="Nome" value={empresa.nome} onSave={campo('nome')} />
               <Campo
                 id="cnpj-empresa"
                 label="CNPJ"
                 value={empresa.cnpj}
                 placeholder="00.000.000/0001-00"
-                onChange={campo('cnpj')}
+                onSave={campo('cnpj')}
               />
               <Campo
                 id="responsavel-empresa"
                 label="Responsável"
                 value={empresa.responsavel}
-                onChange={campo('responsavel')}
+                onSave={campo('responsavel')}
               />
               <Campo
                 id="telefone-empresa"
                 label="Telefone"
                 value={empresa.telefone}
-                onChange={campo('telefone')}
+                onSave={campo('telefone')}
               />
               <div className="sm:col-span-2">
                 <Campo
                   id="endereco-empresa"
                   label="Endereço"
                   value={empresa.endereco}
-                  onChange={campo('endereco')}
+                  onSave={campo('endereco')}
                 />
               </div>
               <div className="sm:col-span-2">
-                <Campo id="email-empresa" label="E-mail" value={empresa.email} onChange={campo('email')} />
+                <Campo id="email-empresa" label="E-mail" value={empresa.email} onSave={campo('email')} />
               </div>
             </div>
           </CardContent>

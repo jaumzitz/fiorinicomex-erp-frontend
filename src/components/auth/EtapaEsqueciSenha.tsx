@@ -1,12 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 
 import { MensagemErro } from '@/components/auth/MensagemErro'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useEnvioAcesso } from '@/hooks/use-envio-acesso'
-import { MOCK_TOKEN_REDEFINICAO } from '@/lib/auth/provedor-mock'
 import { useAuth } from '@/store/AuthContext'
 
 interface EtapaEsqueciSenhaProps {
@@ -16,7 +14,7 @@ interface EtapaEsqueciSenhaProps {
 }
 
 export function EtapaEsqueciSenha({ email, aoMudarEmail, aoVoltar }: EtapaEsqueciSenhaProps) {
-  const { pedirRedefinicaoSenha, simulado } = useAuth()
+  const { pedirRedefinicaoSenha } = useAuth()
   const [enviado, setEnviado] = useState(false)
   const { enviando, erro, enviar } = useEnvioAcesso()
 
@@ -36,11 +34,6 @@ export function EtapaEsqueciSenha({ email, aoMudarEmail, aoVoltar }: EtapaEsquec
           Se houver uma conta com esse e-mail, você receberá um link para redefinir a senha.
           Confira também a caixa de spam.
         </p>
-        {simulado && (
-          <Button asChild variant="link" size="sm">
-            <Link to={`/redefinir-senha?token=${MOCK_TOKEN_REDEFINICAO}`}>Abrir o link simulado</Link>
-          </Button>
-        )}
         <Button type="button" variant="outline" onClick={aoVoltar}>
           Voltar para o login
         </Button>

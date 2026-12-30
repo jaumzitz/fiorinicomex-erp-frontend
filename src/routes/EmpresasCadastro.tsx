@@ -52,6 +52,7 @@ export default function EmpresasCadastro() {
   const [novoRazaoSocial, setNovoRazaoSocial] = useState('')
   const [novoCnpj, setNovoCnpj] = useState('')
   const [novosTipos, setNovosTipos] = useState<TipoRelacionamentoEmpresa[]>([])
+  const [criando, setCriando] = useState(false)
 
   const selecionado = empresas.find((e) => e.id === selecionadoId) ?? null
 
@@ -78,15 +79,20 @@ export default function EmpresasCadastro() {
     setNovosTipos((atual) => (marcado ? [...atual, tipo] : atual.filter((t) => t !== tipo)))
   }
 
-  function criar() {
+  async function criar() {
+    if (criando) return
     if (!novoNomeFantasia.trim() || !novoRazaoSocial.trim() || novosTipos.length === 0) return
-    const nova = criarEmpresa({
+    setCriando(true)
+    const nova = await criarEmpresa({
       nomeFantasia: novoNomeFantasia.trim(),
       razaoSocial: novoRazaoSocial.trim(),
       tiposRelacionamento: novosTipos,
       estrangeira: false,
       cnpj: novoCnpj.trim() || undefined,
     })
+    setCriando(false)
+    // Recusada: o dialog fica aberto com o que foi digitado.
+    if (!nova) return
     setNovoAberto(false)
     setNovoNomeFantasia('')
     setNovoRazaoSocial('')
@@ -133,6 +139,12 @@ export default function EmpresasCadastro() {
       </div>
 
       <div className="px-4 pb-8 sm:px-8">
+        {empresas.length === 0 && (
+          <p className="bg-muted mb-3 rounded-md px-3 py-2 text-sm">
+            Nenhuma empresa cadastrada ainda. Comece por um cliente em "Nova Empresa": ele é
+            necessário para abrir um processo.
+          </p>
+        )}
         {isDesktop ? (
           <EmpresasTable empresas={empresasFiltradas} onSelecionar={abrirEmpresa} />
         ) : (
@@ -197,9 +209,12 @@ export default function EmpresasCadastro() {
               Cancelar
             </Button>
             <Button
-              onClick={criar}
+              onClick={() => void criar()}
               disabled={
-                !novoNomeFantasia.trim() || !novoRazaoSocial.trim() || novosTipos.length === 0
+                criando ||
+                !novoNomeFantasia.trim() ||
+                !novoRazaoSocial.trim() ||
+                novosTipos.length === 0
               }
             >
               Criar empresa

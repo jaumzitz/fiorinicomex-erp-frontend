@@ -60,6 +60,7 @@ export default function AdminSeguranca() {
   const [erros, setErros] = useState<ErrosConfiguracaoSeguranca>({})
   const [salvo, setSalvo] = useState(false)
   const [confirmandoRestaurar, setConfirmandoRestaurar] = useState(false)
+  const [salvando, setSalvando] = useState(false)
 
   function alterar(campo: CampoConfiguracaoSeguranca, valor: string) {
     setRascunho((r) => ({ ...r, [campo]: valor }))
@@ -71,8 +72,9 @@ export default function AdminSeguranca() {
     })
   }
 
-  function salvar(e: React.FormEvent) {
+  async function salvar(e: React.FormEvent) {
     e.preventDefault()
+    if (salvando) return
     const valores = {} as Record<CampoConfiguracaoSeguranca, number>
     for (const campo of CAMPOS_CONFIGURACAO_SEGURANCA) valores[campo] = paraNumero(rascunho[campo])
     const errosLocais = validarConfiguracaoSeguranca(valores)
@@ -81,7 +83,9 @@ export default function AdminSeguranca() {
       setSalvo(false)
       return
     }
-    const resultado = atualizarConfiguracao(valores)
+    setSalvando(true)
+    const resultado = await atualizarConfiguracao(valores)
+    setSalvando(false)
     if (resultado.ok) {
       setErros({})
       setSalvo(true)
@@ -91,17 +95,13 @@ export default function AdminSeguranca() {
     }
   }
 
-  function restaurar() {
-    restaurarPadrao()
-    // O padrão vem dos limites; reflete no formulário sem esperar o re-render do contexto.
-    const padrao = {} as Rascunho
-    for (const campo of CAMPOS_CONFIGURACAO_SEGURANCA) {
-      padrao[campo] = String(LIMITES_CONFIGURACAO_SEGURANCA[campo].padrao)
-    }
-    setRascunho(padrao)
+  async function restaurar() {
+    setConfirmandoRestaurar(false)
+    const restaurada = await restaurarPadrao()
+    if (!restaurada) return
+    setRascunho(paraRascunho(restaurada))
     setErros({})
     setSalvo(true)
-    setConfirmandoRestaurar(false)
   }
 
   return (
@@ -137,7 +137,7 @@ export default function AdminSeguranca() {
 
         <Card>
           <CardContent>
-            <form onSubmit={salvar} noValidate className="flex flex-col gap-6">
+            <form onSubmit={(e) => void salvar(e)} noValidate className="flex flex-col gap-6">
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {CAMPOS_CONFIGURACAO_SEGURANCA.map((campo) => {
                   const { min, max, padrao } = LIMITES_CONFIGURACAO_SEGURANCA[campo]
@@ -194,7 +194,9 @@ export default function AdminSeguranca() {
                   <Button type="button" variant="outline" onClick={() => setConfirmandoRestaurar(true)}>
                     Restaurar padrão
                   </Button>
-                  <Button type="submit">Salvar</Button>
+                  <Button type="submit" disabled={salvando}>
+                    Salvar
+                  </Button>
                 </div>
               </div>
             </form>
@@ -214,7 +216,7 @@ export default function AdminSeguranca() {
             <Button variant="outline" onClick={() => setConfirmandoRestaurar(false)}>
               Cancelar
             </Button>
-            <Button onClick={restaurar}>Restaurar padrão</Button>
+            <Button onClick={() => void restaurar()}>Restaurar padrão</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

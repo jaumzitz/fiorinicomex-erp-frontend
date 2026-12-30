@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Breadcrumb } from '@/components/layout/Breadcrumb'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { InputSalvavel } from '@/components/InputSalvavel'
 import {
   Table,
   TableBody,
@@ -21,33 +21,39 @@ import {
 } from '@/components/ui/select'
 import { usePreferencias } from '@/store/PreferenciasContext'
 import { useProcessos } from '@/store/ProcessosContext'
-import { calcularProximoNumeroPi, formatarNumeroPi, menorNumeroPiLivre } from '@/lib/numero-pi'
+import { formatarNumeroPi, menorNumeroPiLivre } from '@/lib/numero-pi'
 import {
   SEPARADORES_NUMERO_PI,
   SEPARADOR_NUMERO_PI_LABELS,
   type SeparadorNumeroPi,
 } from '@/types/domain'
 
+/** Limite da API. */
+const MAIOR_NUMERO_PI = 999_999_999
+
 export default function AdminPreferencias() {
-  const { preferencias, atualizarPreferencias } = usePreferencias()
+  const { preferencias, atualizarPreferencias, recarregarPreferencias } = usePreferencias()
   const { processos } = useProcessos()
   const numeros = processos.map((p) => p.numero)
   const menorLivre = menorNumeroPiLivre(numeros)
-  const proximo = calcularProximoNumeroPi(numeros, preferencias.proximoNumeroPi)
-  // `null` = sem edição em andamento; o campo mostra o valor em vigor.
-  const [rascunho, setRascunho] = useState<string | null>(null)
+  const proximo = preferencias.proximoNumeroPi
   const [erro, setErro] = useState<string | null>(null)
 
-  function salvarProximoNumero() {
-    if (rascunho === null) return
-    const numero = Number(rascunho)
-    setRascunho(null)
-    if (!Number.isSafeInteger(numero) || numero < menorLivre) {
-      setErro(`Use ${menorLivre} ou maior.`)
-      return
+  // Outra pessoa (ou outra aba) pode ter criado um PI desde a carga.
+  useEffect(() => {
+    recarregarPreferencias().catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function salvarProximoNumero(texto: string) {
+    const numero = Number(texto)
+    if (!Number.isSafeInteger(numero) || numero < menorLivre || numero > MAIOR_NUMERO_PI) {
+      // O campo volta ao valor em vigor, com o motivo embaixo.
+      setErro(`Use um número de ${menorLivre} a ${MAIOR_NUMERO_PI}.`)
+      return true
     }
     setErro(null)
-    atualizarPreferencias({ proximoNumeroPi: numero })
+    return atualizarPreferencias({ proximoNumeroPi: numero })
   }
 
   return (
@@ -60,7 +66,7 @@ export default function AdminPreferencias() {
           />
         }
         title="Preferências do sistema"
-        description="Parâmetros que mudam o comportamento do front-end para todos os usuários"
+        description="Parâmetros que mudam o comportamento do sistema"
       />
 
       <div className="px-4 py-6 sm:px-8">
@@ -113,16 +119,13 @@ export default function AdminPreferencias() {
                       maior PI cadastrado.
                     </TableCell>
                     <TableCell>
-                      <Input
+                      <InputSalvavel
                         inputMode="numeric"
                         aria-label="Próximo número do PI"
                         aria-invalid={erro !== null}
-                        value={rascunho ?? String(proximo)}
-                        onChange={(e) => setRascunho(e.target.value.replace(/\D/g, ''))}
-                        onBlur={salvarProximoNumero}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur()
-                        }}
+                        valor={String(proximo)}
+                        filtrar={(v) => v.replace(/\D/g, '')}
+                        aoSalvar={salvarProximoNumero}
                       />
                       {erro && <p className="text-destructive mt-1 text-xs">{erro}</p>}
                     </TableCell>
